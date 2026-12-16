@@ -5,7 +5,11 @@ import { BillItemsService } from './bill-items.service';
 import { BillItemsController } from './bill-items.controller';
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: BillItem.name, schema: BillItemSchema }])],
+  imports: [
+    MongooseModule.forFeature([
+      { name: BillItem.name, schema: BillItemSchema },
+    ]),
+  ],
   providers: [BillItemsService],
   controllers: [BillItemsController],
   exports: [BillItemsService],

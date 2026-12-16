@@ -1,5 +1,15 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { IncomesService } from './incomes.service';
@@ -12,9 +22,17 @@ export class IncomesController {
   constructor(private incomesService: IncomesService) {}
 
   @Get()
-  findAll(@CurrentUser() user: any, @Query('year') year?: string, @Query('month') month?: string) {
+  findAll(
+    @CurrentUser() user: any,
+    @Query('year') year?: string,
+    @Query('month') month?: string,
+  ) {
     if (year && month) {
-      return this.incomesService.findByMonth(user.id, parseInt(year), parseInt(month));
+      return this.incomesService.findByMonth(
+        user.id,
+        parseInt(year),
+        parseInt(month),
+      );
     }
     return this.incomesService.findAll(user.id);
   }
@@ -25,7 +43,11 @@ export class IncomesController {
   }
 
   @Put(':id')
-  update(@CurrentUser() user: any, @Param('id') id: string, @Body() dto: CreateIncomeDto) {
+  update(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() dto: CreateIncomeDto,
+  ) {
     return this.incomesService.update(user.id, id, dto);
   }
 

@@ -1,5 +1,13 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Controller, Get, Post, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Delete,
+  Body,
+  Param,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { BudgetsService } from './budgets.service';
@@ -22,7 +30,11 @@ export class BudgetsController {
     @Param('year') year: string,
     @Param('month') month: string,
   ) {
-    return this.budgetsService.findByMonth(user.id, parseInt(year), parseInt(month));
+    return this.budgetsService.findByMonth(
+      user.id,
+      parseInt(year),
+      parseInt(month),
+    );
   }
 
   @Get(':year')

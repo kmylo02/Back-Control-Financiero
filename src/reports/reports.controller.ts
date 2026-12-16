@@ -16,7 +16,11 @@ export class ReportsController {
     @Param('year') year: string,
     @Param('month') month: string,
   ) {
-    return this.reportsService.getMonthlySummary(user.id, parseInt(year), parseInt(month));
+    return this.reportsService.getMonthlySummary(
+      user.id,
+      parseInt(year),
+      parseInt(month),
+    );
   }
 
   @Get('yearly/:year')
@@ -30,7 +34,11 @@ export class ReportsController {
     @Param('year') year: string,
     @Param('month') month: string,
   ) {
-    return this.reportsService.compareMonths(user.id, parseInt(year), parseInt(month));
+    return this.reportsService.compareMonths(
+      user.id,
+      parseInt(year),
+      parseInt(month),
+    );
   }
 
   @Get('year-comparison/:year')

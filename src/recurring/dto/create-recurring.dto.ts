@@ -1,4 +1,13 @@
-import { IsString, IsNumber, IsMongoId, IsEnum, IsOptional, IsBoolean, Min, Max } from 'class-validator';
+import {
+  IsString,
+  IsNumber,
+  IsMongoId,
+  IsEnum,
+  IsOptional,
+  IsBoolean,
+  Min,
+  Max,
+} from 'class-validator';
 import { RecurringMode, RecurringType } from '../recurring.schema';
 
 export class CreateRecurringDto {

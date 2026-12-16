@@ -2,7 +2,12 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Model, Types } from 'mongoose';
-import { Recurring, RecurringDocument, RecurringMode, RecurringType } from './recurring.schema';
+import {
+  Recurring,
+  RecurringDocument,
+  RecurringMode,
+  RecurringType,
+} from './recurring.schema';
 import { Expense, ExpenseDocument } from '../expenses/expense.schema';
 import { Income, IncomeDocument } from '../incomes/income.schema';
 import { CreateRecurringDto } from './dto/create-recurring.dto';
@@ -11,12 +16,16 @@ import { ExpenseMode } from '../expenses/expense.schema';
 @Injectable()
 export class RecurringService {
   constructor(
-    @InjectModel(Recurring.name) private recurringModel: Model<RecurringDocument>,
+    @InjectModel(Recurring.name)
+    private recurringModel: Model<RecurringDocument>,
     @InjectModel(Expense.name) private expenseModel: Model<ExpenseDocument>,
     @InjectModel(Income.name) private incomeModel: Model<IncomeDocument>,
   ) {}
 
-  async create(userId: string, dto: CreateRecurringDto): Promise<RecurringDocument> {
+  async create(
+    userId: string,
+    dto: CreateRecurringDto,
+  ): Promise<RecurringDocument> {
     const recurring = new this.recurringModel({
       ...dto,
       userId: new Types.ObjectId(userId),
@@ -35,19 +44,30 @@ export class RecurringService {
 
   async findOne(userId: string, id: string): Promise<RecurringDocument> {
     const rec = await this.recurringModel
-      .findOne({ _id: new Types.ObjectId(id), userId: new Types.ObjectId(userId) })
+      .findOne({
+        _id: new Types.ObjectId(id),
+        userId: new Types.ObjectId(userId),
+      })
       .populate('categoryId', 'name icon color')
       .exec();
     if (!rec) throw new NotFoundException('Recurrente no encontrado');
     return rec;
   }
 
-  async update(userId: string, id: string, dto: Partial<CreateRecurringDto>): Promise<RecurringDocument> {
+  async update(
+    userId: string,
+    id: string,
+    dto: Partial<CreateRecurringDto>,
+  ): Promise<RecurringDocument> {
     const update: Record<string, unknown> = { ...dto };
     if (dto.categoryId) update.categoryId = new Types.ObjectId(dto.categoryId);
 
     const rec = await this.recurringModel
-      .findOneAndUpdate({ _id: new Types.ObjectId(id), userId: new Types.ObjectId(userId) }, update, { new: true })
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id), userId: new Types.ObjectId(userId) },
+        update,
+        { new: true },
+      )
       .populate('categoryId', 'name icon color')
       .exec();
     if (!rec) throw new NotFoundException('Recurrente no encontrado');
@@ -55,12 +75,22 @@ export class RecurringService {
   }
 
   async remove(userId: string, id: string): Promise<void> {
-    const result = await this.recurringModel.deleteOne({ _id: new Types.ObjectId(id), userId: new Types.ObjectId(userId) }).exec();
-    if (result.deletedCount === 0) throw new NotFoundException('Recurrente no encontrado');
+    const result = await this.recurringModel
+      .deleteOne({
+        _id: new Types.ObjectId(id),
+        userId: new Types.ObjectId(userId),
+      })
+      .exec();
+    if (result.deletedCount === 0)
+      throw new NotFoundException('Recurrente no encontrado');
   }
 
   // Activa un recurrente manual o de plantilla para el mes actual
-  async activate(userId: string, id: string, amount?: number): Promise<ExpenseDocument | IncomeDocument> {
+  async activate(
+    userId: string,
+    id: string,
+    amount?: number,
+  ): Promise<ExpenseDocument | IncomeDocument> {
     const rec = await this.recurringModel.findOne({ _id: id, userId }).exec();
     if (!rec) throw new NotFoundException('Recurrente no encontrado');
 
@@ -75,7 +105,10 @@ export class RecurringService {
         description: rec.name,
         date,
         categoryId: rec.categoryId,
-        mode: rec.mode === RecurringMode.AUTO ? ExpenseMode.AUTO : ExpenseMode.TEMPLATE,
+        mode:
+          rec.mode === RecurringMode.AUTO
+            ? ExpenseMode.AUTO
+            : ExpenseMode.TEMPLATE,
         recurringId: rec._id,
         isRecurring: true,
         notes: rec.notes,
@@ -142,12 +175,16 @@ export class RecurringService {
         });
       }
 
-      await this.recurringModel.findByIdAndUpdate(rec._id, { lastGeneratedAt: now });
+      await this.recurringModel.findByIdAndUpdate(rec._id, {
+        lastGeneratedAt: now,
+      });
     }
   }
 
   // Retorna los recurrentes manuales/plantilla pendientes de activar este mes
-  async getPendingForCurrentMonth(userId: string): Promise<RecurringDocument[]> {
+  async getPendingForCurrentMonth(
+    userId: string,
+  ): Promise<RecurringDocument[]> {
     const now = new Date();
     const year = now.getFullYear();
     const month = now.getMonth();

@@ -17,7 +17,15 @@ export class AuthService {
     const userId = (user._id as any).toString();
     await this.categoriesService.seedDefaults(userId);
     const token = this.signToken(userId, user.email);
-    return { user: { id: userId, name: user.name, email: user.email, currency: user.currency }, ...token };
+    return {
+      user: {
+        id: userId,
+        name: user.name,
+        email: user.email,
+        currency: user.currency,
+      },
+      ...token,
+    };
   }
 
   async login(email: string, password: string) {
@@ -30,7 +38,15 @@ export class AuthService {
     const userId = (user._id as any).toString();
     await this.categoriesService.seedDefaults(userId);
     const token = this.signToken(userId, user.email);
-    return { user: { id: userId, name: user.name, email: user.email, currency: user.currency }, ...token };
+    return {
+      user: {
+        id: userId,
+        name: user.name,
+        email: user.email,
+        currency: user.currency,
+      },
+      ...token,
+    };
   }
 
   private signToken(userId: string, email: string) {

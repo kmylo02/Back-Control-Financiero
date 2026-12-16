@@ -1,4 +1,12 @@
-import { IsNumber, IsArray, IsOptional, Min, Max, ValidateNested, IsMongoId } from 'class-validator';
+import {
+  IsNumber,
+  IsArray,
+  IsOptional,
+  Min,
+  Max,
+  ValidateNested,
+  IsMongoId,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CategoryLimitDto {

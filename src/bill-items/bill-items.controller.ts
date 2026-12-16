@@ -1,5 +1,16 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { BillItemsService } from './bill-items.service';
@@ -17,7 +28,11 @@ export class BillItemsController {
     @Query('year') year: string,
     @Query('month') month: string,
   ) {
-    return this.billItemsService.findByMonth(user.id, parseInt(year), parseInt(month));
+    return this.billItemsService.findByMonth(
+      user.id,
+      parseInt(year),
+      parseInt(month),
+    );
   }
 
   @Post()
@@ -26,7 +41,11 @@ export class BillItemsController {
   }
 
   @Put(':id')
-  update(@CurrentUser() user: any, @Param('id') id: string, @Body() dto: CreateBillItemDto) {
+  update(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() dto: CreateBillItemDto,
+  ) {
     return this.billItemsService.update(user.id, id, dto);
   }
 

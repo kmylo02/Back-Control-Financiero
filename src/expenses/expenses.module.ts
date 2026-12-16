@@ -5,7 +5,9 @@ import { ExpensesService } from './expenses.service';
 import { ExpensesController } from './expenses.controller';
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: Expense.name, schema: ExpenseSchema }])],
+  imports: [
+    MongooseModule.forFeature([{ name: Expense.name, schema: ExpenseSchema }]),
+  ],
   providers: [ExpensesService],
   controllers: [ExpensesController],
   exports: [ExpensesService],

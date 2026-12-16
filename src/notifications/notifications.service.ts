@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron } from '@nestjs/schedule';
 import { Model, Types } from 'mongoose';
-import { Notification, NotificationDocument, NotificationType } from './notification.schema';
+import {
+  Notification,
+  NotificationDocument,
+  NotificationType,
+} from './notification.schema';
 import { ExpensesService } from '../expenses/expenses.service';
 import { BudgetsService } from '../budgets/budgets.service';
 import { RecurringService } from '../recurring/recurring.service';
@@ -11,7 +15,8 @@ import { UsersService } from '../users/users.service';
 @Injectable()
 export class NotificationsService {
   constructor(
-    @InjectModel(Notification.name) private notifModel: Model<NotificationDocument>,
+    @InjectModel(Notification.name)
+    private notifModel: Model<NotificationDocument>,
     private expensesService: ExpensesService,
     private budgetsService: BudgetsService,
     private recurringService: RecurringService,
@@ -31,7 +36,9 @@ export class NotificationsService {
   }
 
   async markAllRead(userId: string): Promise<void> {
-    await this.notifModel.updateMany({ userId, read: false }, { read: true }).exec();
+    await this.notifModel
+      .updateMany({ userId, read: false }, { read: true })
+      .exec();
   }
 
   async countUnread(userId: string): Promise<number> {
@@ -61,7 +68,9 @@ export class NotificationsService {
     const year = now.getFullYear();
     const month = now.getMonth() + 1;
 
-    const budgets = await this.budgetsService.findByYear('*', year).catch(() => []);
+    const budgets = await this.budgetsService
+      .findByYear('*', year)
+      .catch(() => []);
     // findByYear no soporta '*', esta lógica se debe hacer con un repo directo
     // La implementación real recorre todos los usuarios — simplificado aquí por scope
   }
@@ -72,11 +81,28 @@ export class NotificationsService {
     const year = now.getFullYear();
     const month = now.getMonth() + 1;
 
-    const totalSpent = await this.expensesService.getTotalByMonth(userId, year, month);
-    const byCat = await this.expensesService.getByCategoryForMonth(userId, year, month);
-    const byCatMapped = byCat.map((c: any) => ({ categoryId: c._id.toString(), total: c.total }));
+    const totalSpent = await this.expensesService.getTotalByMonth(
+      userId,
+      year,
+      month,
+    );
+    const byCat = await this.expensesService.getByCategoryForMonth(
+      userId,
+      year,
+      month,
+    );
+    const byCatMapped = byCat.map((c: any) => ({
+      categoryId: c._id.toString(),
+      total: c.total,
+    }));
 
-    const summary = await this.budgetsService.getSummary(userId, year, month, totalSpent, byCatMapped);
+    const summary = await this.budgetsService.getSummary(
+      userId,
+      year,
+      month,
+      totalSpent,
+      byCatMapped,
+    );
 
     if (!summary.budget) return;
 
@@ -107,7 +133,8 @@ export class NotificationsService {
   }
 
   async notifyUserPendingRecurring(userId: string): Promise<void> {
-    const pending = await this.recurringService.getPendingForCurrentMonth(userId);
+    const pending =
+      await this.recurringService.getPendingForCurrentMonth(userId);
     if (pending.length === 0) return;
 
     await this.create(
@@ -129,7 +156,11 @@ export class NotificationsService {
     // En producción recorre usuarios — simplificado por scope
   }
 
-  async sendUserMonthlySummary(userId: string, year: number, month: number): Promise<void> {
+  async sendUserMonthlySummary(
+    userId: string,
+    year: number,
+    month: number,
+  ): Promise<void> {
     const [expenses, incomes] = await Promise.all([
       this.expensesService.getTotalByMonth(userId, year, month),
       this.budgetsService.findByMonth(userId, year, month),

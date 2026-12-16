@@ -1,4 +1,8 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import * as bcrypt from 'bcrypt';
@@ -8,7 +12,11 @@ import { User, UserDocument } from './user.schema';
 export class UsersService {
   constructor(@InjectModel(User.name) private userModel: Model<UserDocument>) {}
 
-  async create(name: string, email: string, password: string): Promise<UserDocument> {
+  async create(
+    name: string,
+    email: string,
+    password: string,
+  ): Promise<UserDocument> {
     const existing = await this.userModel.findOne({ email });
     if (existing) throw new ConflictException('El email ya está registrado');
 

@@ -1,4 +1,13 @@
-import { IsNumber, IsString, IsDateString, IsMongoId, IsEnum, IsOptional, IsBoolean, Min } from 'class-validator';
+import {
+  IsNumber,
+  IsString,
+  IsDateString,
+  IsMongoId,
+  IsEnum,
+  IsOptional,
+  IsBoolean,
+  Min,
+} from 'class-validator';
 import { ExpenseMode } from '../expense.schema';
 
 export class CreateExpenseDto {

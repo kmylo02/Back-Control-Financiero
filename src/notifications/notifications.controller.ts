@@ -17,7 +17,9 @@ export class NotificationsController {
 
   @Get('unread-count')
   unreadCount(@CurrentUser() user: any) {
-    return this.notificationsService.countUnread(user.id).then(count => ({ count }));
+    return this.notificationsService
+      .countUnread(user.id)
+      .then((count) => ({ count }));
   }
 
   @Patch(':id/read')

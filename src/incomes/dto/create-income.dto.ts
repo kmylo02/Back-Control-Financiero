@@ -1,4 +1,12 @@
-import { IsNumber, IsString, IsDateString, IsMongoId, IsOptional, IsBoolean, Min } from 'class-validator';
+import {
+  IsNumber,
+  IsString,
+  IsDateString,
+  IsMongoId,
+  IsOptional,
+  IsBoolean,
+  Min,
+} from 'class-validator';
 
 export class CreateIncomeDto {
   @IsNumber()
