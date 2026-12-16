@@ -37,3 +37,75 @@ describe('validateEnv', () => {
     expect(message).not.toContain('secreto-corto');
   });
 });
+
+describe('validateEnv: variables del acceso (Fase 2)', () => {
+  const base = {
+    MONGODB_URI: 'mongodb://localhost/db',
+    JWT_SECRET: validSecret,
+  };
+
+  it('en desarrollo no exige nada más', () => {
+    expect(() => validateEnv(base)).not.toThrow();
+  });
+
+  it('en producción exige APP_URL y CORS_ORIGINS', () => {
+    expect(() => validateEnv({ ...base, NODE_ENV: 'production' })).toThrow(
+      'falta APP_URL; falta CORS_ORIGINS',
+    );
+  });
+
+  it('en producción APP_URL debe ser https y sin barra final', () => {
+    const prod = {
+      ...base,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://app.example',
+    };
+    expect(() =>
+      validateEnv({ ...prod, APP_URL: 'http://app.example' }),
+    ).toThrow('https://');
+    expect(() =>
+      validateEnv({ ...prod, APP_URL: 'https://app.example/' }),
+    ).toThrow('sin barra final');
+    expect(() =>
+      validateEnv({ ...prod, APP_URL: 'https://app.example' }),
+    ).not.toThrow();
+  });
+
+  it('MAIL_PROVIDER válido; resend y brevo exigen clave y remitente', () => {
+    expect(() => validateEnv({ ...base, MAIL_PROVIDER: 'otro' })).toThrow(
+      'MAIL_PROVIDER',
+    );
+    expect(() => validateEnv({ ...base, MAIL_PROVIDER: 'resend' })).toThrow(
+      'falta MAIL_API_KEY (MAIL_PROVIDER=resend); falta MAIL_FROM',
+    );
+    expect(() =>
+      validateEnv({
+        ...base,
+        MAIL_PROVIDER: 'brevo',
+        MAIL_API_KEY: 'k',
+        MAIL_FROM: 'a@b.co',
+      }),
+    ).not.toThrow();
+  });
+
+  it('TRUST_PROXY debe ser un número', () => {
+    expect(() => validateEnv({ ...base, TRUST_PROXY: 'si' })).toThrow(
+      'TRUST_PROXY',
+    );
+  });
+
+  it('el error nunca incluye la clave del proveedor', () => {
+    let message = '';
+    try {
+      validateEnv({
+        ...base,
+        MAIL_PROVIDER: 'resend',
+        MAIL_API_KEY: 're_secreta',
+      });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toContain('MAIL_FROM');
+    expect(message).not.toContain('re_secreta');
+  });
+});

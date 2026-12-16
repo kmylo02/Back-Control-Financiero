@@ -21,3 +21,4 @@ if (!describeMongoTarget(uri).isLocal) {
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = uri;
 process.env.JWT_SECRET = 'solo-para-tests-e2e-'.padEnd(48, 'x');
+process.env.TRUST_PROXY = '1'; // las pruebas simulan clientes distintos con X-Forwarded-For

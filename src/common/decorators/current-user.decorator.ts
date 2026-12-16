@@ -9,6 +9,7 @@ import {
   type ThemePreference,
   type UserDocument,
 } from '../../users/user.schema';
+import { hasAcceptedCurrentTerms } from '../../legal/legal-versions';
 
 /** Datos del usuario autenticado que usan los controladores. */
 export interface AuthUser {
@@ -17,6 +18,8 @@ export interface AuthUser {
   email: string;
   currency: string;
   themePreference: ThemePreference;
+  /** true si falta aceptar la versión vigente de términos y privacidad (§5.2). */
+  mustAcceptTerms: boolean;
 }
 
 /** Request de Express después de pasar por JwtStrategy.validate(). */
@@ -29,6 +32,7 @@ export function toAuthUser(user: UserDocument): AuthUser {
     email: user.email,
     currency: user.currency,
     themePreference: user.themePreference ?? DEFAULT_THEME_PREFERENCE,
+    mustAcceptTerms: !hasAcceptedCurrentTerms(user),
   };
 }
 

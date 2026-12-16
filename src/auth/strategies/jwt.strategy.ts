@@ -7,7 +7,10 @@ import type { UserDocument } from '../../users/user.schema';
 
 export interface JwtPayload {
   sub: string;
-  email: string;
+  /** Versión de sesiones del usuario al emitir el token. Los tokens viejos no lo traen (= 0). */
+  tv?: number;
+  /** Solo en tokens emitidos antes del rediseño; ya no se firma ni se usa. */
+  email?: string;
 }
 
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
@@ -27,8 +30,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   /**
-   * Un token válido de un usuario que ya no existe o fue desactivado responde 401 (antes: 404
-   * si no existía, y los desactivados seguían entrando hasta que vencía el token).
+   * Un token válido de un usuario que ya no existe, fue desactivado o cuyas sesiones se
+   * invalidaron (cambio de contraseña) responde 401.
    */
   async validate(payload: JwtPayload): Promise<UserDocument> {
     if (typeof payload.sub !== 'string' || !OBJECT_ID.test(payload.sub)) {
@@ -36,6 +39,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
     const user = await this.usersService.findActiveById(payload.sub);
     if (!user) throw new UnauthorizedException();
+    if ((payload.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+      throw new UnauthorizedException();
+    }
     return user;
   }
 }
