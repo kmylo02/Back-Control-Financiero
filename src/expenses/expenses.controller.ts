@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ExpensesService } from './expenses.service';
 import { CreateExpenseDto } from './dto/create-expense.dto';
@@ -23,7 +24,7 @@ export class ExpensesController {
 
   @Get()
   findAll(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Query('year') year?: string,
     @Query('month') month?: string,
   ) {
@@ -39,7 +40,7 @@ export class ExpensesController {
 
   @Get('summary')
   summary(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Query('year') year: string,
     @Query('month') month: string,
   ) {
@@ -51,18 +52,18 @@ export class ExpensesController {
   }
 
   @Get(':id')
-  findOne(@CurrentUser() user: any, @Param('id') id: string) {
+  findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.expensesService.findOne(user.id, id);
   }
 
   @Post()
-  create(@CurrentUser() user: any, @Body() dto: CreateExpenseDto) {
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateExpenseDto) {
     return this.expensesService.create(user.id, dto);
   }
 
   @Put(':id')
   update(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: CreateExpenseDto,
   ) {
@@ -70,7 +71,7 @@ export class ExpensesController {
   }
 
   @Delete(':id')
-  remove(@CurrentUser() user: any, @Param('id') id: string) {
+  remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.expensesService.remove(user.id, id);
   }
 }

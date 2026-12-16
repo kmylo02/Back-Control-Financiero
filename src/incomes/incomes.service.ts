@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import type { MonthTotalRow, TotalRow } from '../common/types/aggregate-rows';
 import { Model, Types } from 'mongoose';
 import { Income, IncomeDocument } from './income.schema';
 import { CreateIncomeDto } from './dto/create-income.dto';
@@ -84,7 +85,7 @@ export class IncomesService {
   ): Promise<number> {
     const start = new Date(year, month - 1, 1);
     const end = new Date(year, month, 1);
-    const result = await this.incomeModel.aggregate([
+    const result = await this.incomeModel.aggregate<TotalRow>([
       {
         $match: {
           userId: new Types.ObjectId(userId),
@@ -102,7 +103,7 @@ export class IncomesService {
   ): Promise<{ month: number; total: number }[]> {
     const start = new Date(year, 0, 1);
     const end = new Date(year + 1, 0, 1);
-    const result = await this.incomeModel.aggregate([
+    const result = await this.incomeModel.aggregate<MonthTotalRow>([
       {
         $match: {
           userId: new Types.ObjectId(userId),

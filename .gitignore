@@ -8,12 +8,15 @@ npm-debug.log
 yarn-error.log
 
 # Environment — NUNCA subir secrets
-.env
-.env.local
-.env.*.local
+# Cualquier .env* (incluido .env.docker, que tuvo secretos versionados) queda fuera;
+# solo se versionan las plantillas sin valores: .env.example, .env.docker.example
+.env*
+!.env*.example
 
-# Los archivos docker de ejemplo SÍ se suben (.env.docker no tiene secrets)
-# .env.docker  <- déjalo sin comentar si quieres subirlo
+# Respaldos de base de datos (datos financieros reales): nunca en el repo
+*.archive
+*.archive.gz
+/backups
 
 # IDEs
 .idea/

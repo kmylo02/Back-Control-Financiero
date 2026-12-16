@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { JwtModule } from '@nestjs/jwt';
+import { JwtModule, JwtSignOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
@@ -16,8 +16,16 @@ import { CategoriesModule } from '../categories/categories.module';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('JWT_SECRET')!,
-        signOptions: { expiresIn: config.get('JWT_EXPIRATION', '8h') as any },
+        // getOrThrow: si falta JWT_SECRET la app no arranca (antes firmaba con `undefined`).
+        secret: config.getOrThrow<string>('JWT_SECRET'),
+        signOptions: {
+          // Explícito para que nunca se acepte otro algoritmo (es el que ya se usaba por defecto).
+          algorithm: 'HS256',
+          expiresIn: config.get<string>(
+            'JWT_EXPIRATION',
+            '8h',
+          ) as JwtSignOptions['expiresIn'],
+        },
       }),
       inject: [ConfigService],
     }),

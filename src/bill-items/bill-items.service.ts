@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import type { TotalRow } from '../common/types/aggregate-rows';
 import { Model, Types } from 'mongoose';
 import { BillItem, BillItemDocument, BillStatus } from './bill-item.schema';
 import { CreateBillItemDto } from './dto/create-bill-item.dto';
@@ -85,7 +86,7 @@ export class BillItemsService {
     year: number,
     month: number,
   ): Promise<number> {
-    const result = await this.billModel.aggregate([
+    const result = await this.billModel.aggregate<TotalRow>([
       {
         $match: {
           userId: new Types.ObjectId(userId),

@@ -10,7 +10,6 @@ import {
 import { ExpensesService } from '../expenses/expenses.service';
 import { BudgetsService } from '../budgets/budgets.service';
 import { RecurringService } from '../recurring/recurring.service';
-import { UsersService } from '../users/users.service';
 
 @Injectable()
 export class NotificationsService {
@@ -20,7 +19,6 @@ export class NotificationsService {
     private expensesService: ExpensesService,
     private budgetsService: BudgetsService,
     private recurringService: RecurringService,
-    private usersService: UsersService,
   ) {}
 
   async findAll(userId: string): Promise<NotificationDocument[]> {
@@ -61,18 +59,11 @@ export class NotificationsService {
     });
   }
 
-  // Cron: cada día a las 9am — verifica uso del presupuesto
+  // TODO(Fase 8): reemplazar por la tarea diaria en America/Bogota que recorre los usuarios.
+  // Hasta ahora este cron no hacía nada: llamaba findByYear('*'), que siempre fallaba y se ignoraba.
   @Cron('0 9 * * *')
-  async checkBudgetAlerts(): Promise<void> {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth() + 1;
-
-    const budgets = await this.budgetsService
-      .findByYear('*', year)
-      .catch(() => []);
-    // findByYear no soporta '*', esta lógica se debe hacer con un repo directo
-    // La implementación real recorre todos los usuarios — simplificado aquí por scope
+  checkBudgetAlerts(): void {
+    // Sin implementación todavía.
   }
 
   // Llamado desde un job externo o manualmente para un usuario específico
@@ -91,7 +82,7 @@ export class NotificationsService {
       year,
       month,
     );
-    const byCatMapped = byCat.map((c: any) => ({
+    const byCatMapped = byCat.map((c) => ({
       categoryId: c._id.toString(),
       total: c.total,
     }));
@@ -126,10 +117,10 @@ export class NotificationsService {
   }
 
   // Cron: el día 28 de cada mes — avisa sobre recurrentes pendientes
+  // TODO(Fase 8): recorrer los usuarios activos y llamar notifyUserPendingRecurring.
   @Cron('0 10 28 * *')
-  async notifyPendingRecurring(): Promise<void> {
-    // En producción se recorre la lista de usuarios activos
-    // Aquí el endpoint manual lo dispara por usuario
+  notifyPendingRecurring(): void {
+    // Sin implementación todavía.
   }
 
   async notifyUserPendingRecurring(userId: string): Promise<void> {
@@ -147,13 +138,11 @@ export class NotificationsService {
   }
 
   // Cron: el último día del mes a las 8pm — resumen mensual
+  // TODO(Fase 8): solo el último día real del mes, recorrer los usuarios y llamar
+  // sendUserMonthlySummary.
   @Cron('0 20 28-31 * *')
-  async sendMonthlySummary(): Promise<void> {
-    const now = new Date();
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    if (tomorrow.getDate() !== 1) return; // Solo ejecuta el último día real del mes
-    // En producción recorre usuarios — simplificado por scope
+  sendMonthlySummary(): void {
+    // Sin implementación todavía.
   }
 
   async sendUserMonthlySummary(
@@ -161,10 +150,6 @@ export class NotificationsService {
     year: number,
     month: number,
   ): Promise<void> {
-    const [expenses, incomes] = await Promise.all([
-      this.expensesService.getTotalByMonth(userId, year, month),
-      this.budgetsService.findByMonth(userId, year, month),
-    ]);
     await this.create(
       userId,
       NotificationType.MONTHLY_SUMMARY,

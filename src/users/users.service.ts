@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, ConflictException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import * as bcrypt from 'bcrypt';
@@ -29,9 +25,11 @@ export class UsersService {
     return this.userModel.findOne({ email, isActive: true }).exec();
   }
 
-  async findById(id: string): Promise<UserDocument> {
-    const user = await this.userModel.findById(id).select('-password').exec();
-    if (!user) throw new NotFoundException('Usuario no encontrado');
-    return user;
+  /** Usuario activo sin el hash de contraseña, o null si no existe o está desactivado. */
+  async findActiveById(id: string): Promise<UserDocument | null> {
+    return this.userModel
+      .findOne({ _id: id, isActive: true })
+      .select('-password')
+      .exec();
   }
 }

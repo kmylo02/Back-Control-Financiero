@@ -12,14 +12,21 @@ import { BudgetsModule } from './budgets/budgets.module';
 import { ReportsModule } from './reports/reports.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { BillItemsModule } from './bill-items/bill-items.module';
+import { HealthController } from './health/health.controller';
+import { validateEnv } from './config/env.validation';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: validateEnv,
+      // En tests (Jest pone NODE_ENV=test) no se lee el .env: puede apuntar a producción.
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
+    }),
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (config: ConfigService) => ({
-        uri: config.get<string>('MONGODB_URI'),
+        uri: config.getOrThrow<string>('MONGODB_URI'),
       }),
       inject: [ConfigService],
     }),
@@ -35,5 +42,6 @@ import { BillItemsModule } from './bill-items/bill-items.module';
     NotificationsModule,
     BillItemsModule,
   ],
+  controllers: [HealthController],
 })
 export class AppModule {}

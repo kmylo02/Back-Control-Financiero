@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { BillItemsService } from './bill-items.service';
 import { CreateBillItemDto } from './dto/create-bill-item.dto';
@@ -24,7 +25,7 @@ export class BillItemsController {
 
   @Get()
   findByMonth(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Query('year') year: string,
     @Query('month') month: string,
   ) {
@@ -36,13 +37,13 @@ export class BillItemsController {
   }
 
   @Post()
-  create(@CurrentUser() user: any, @Body() dto: CreateBillItemDto) {
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateBillItemDto) {
     return this.billItemsService.create(user.id, dto);
   }
 
   @Put(':id')
   update(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: CreateBillItemDto,
   ) {
@@ -50,13 +51,13 @@ export class BillItemsController {
   }
 
   @Patch(':id/toggle')
-  toggle(@CurrentUser() user: any, @Param('id') id: string) {
+  toggle(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.billItemsService.toggleStatus(user.id, id);
   }
 
   @Post('copy-next-month')
   copyToNextMonth(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Body('year') year: number,
     @Body('month') month: number,
   ) {
@@ -64,7 +65,7 @@ export class BillItemsController {
   }
 
   @Delete(':id')
-  remove(@CurrentUser() user: any, @Param('id') id: string) {
+  remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.billItemsService.remove(user.id, id);
   }
 }

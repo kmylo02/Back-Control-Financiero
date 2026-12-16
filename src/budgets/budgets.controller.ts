@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { BudgetsService } from './budgets.service';
 import { CreateBudgetDto } from './dto/create-budget.dto';
@@ -20,13 +21,13 @@ export class BudgetsController {
   constructor(private budgetsService: BudgetsService) {}
 
   @Post()
-  upsert(@CurrentUser() user: any, @Body() dto: CreateBudgetDto) {
+  upsert(@CurrentUser() user: AuthUser, @Body() dto: CreateBudgetDto) {
     return this.budgetsService.upsert(user.id, dto);
   }
 
   @Get(':year/:month')
   findByMonth(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Param('year') year: string,
     @Param('month') month: string,
   ) {
@@ -38,13 +39,13 @@ export class BudgetsController {
   }
 
   @Get(':year')
-  findByYear(@CurrentUser() user: any, @Param('year') year: string) {
+  findByYear(@CurrentUser() user: AuthUser, @Param('year') year: string) {
     return this.budgetsService.findByYear(user.id, parseInt(year));
   }
 
   @Delete(':year/:month')
   remove(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Param('year') year: string,
     @Param('month') month: string,
   ) {

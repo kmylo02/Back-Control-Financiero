@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
@@ -23,18 +24,18 @@ export class CategoriesController {
   constructor(private categoriesService: CategoriesService) {}
 
   @Get()
-  findAll(@CurrentUser() user: any, @Query('type') type?: CategoryType) {
+  findAll(@CurrentUser() user: AuthUser, @Query('type') type?: CategoryType) {
     return this.categoriesService.findAll(user.id, type);
   }
 
   @Post()
-  create(@CurrentUser() user: any, @Body() dto: CreateCategoryDto) {
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateCategoryDto) {
     return this.categoriesService.create(user.id, dto);
   }
 
   @Put(':id')
   update(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: CreateCategoryDto,
   ) {
@@ -42,7 +43,7 @@ export class CategoriesController {
   }
 
   @Delete(':id')
-  remove(@CurrentUser() user: any, @Param('id') id: string) {
+  remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.categoriesService.remove(user.id, id);
   }
 }

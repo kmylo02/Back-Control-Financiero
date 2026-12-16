@@ -1,12 +1,36 @@
-import { createParamDecorator, ExecutionContext } from '@nestjs/common';
+import {
+  createParamDecorator,
+  ExecutionContext,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import type { UserDocument } from '../../users/user.schema';
+
+/** Datos del usuario autenticado que usan los controladores. */
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  currency: string;
+}
+
+/** Request de Express después de pasar por JwtStrategy.validate(). */
+export type AuthenticatedRequest = Request & { user?: UserDocument };
+
+export function toAuthUser(user: UserDocument): AuthUser {
+  return {
+    id: String(user._id),
+    name: user.name,
+    email: user.email,
+    currency: user.currency,
+  };
+}
 
 export const CurrentUser = createParamDecorator(
-  (_data: unknown, ctx: ExecutionContext) => {
-    const request = ctx.switchToHttp().getRequest();
-    const user = request.user;
-    if (user && !user.id && user._id) {
-      user.id = user._id.toString();
-    }
-    return user;
+  (_data: unknown, ctx: ExecutionContext): AuthUser => {
+    const request = ctx.switchToHttp().getRequest<AuthenticatedRequest>();
+    // Solo se usa detrás de JwtAuthGuard; si falta el usuario es un error de configuración.
+    if (!request.user) throw new UnauthorizedException();
+    return toAuthUser(request.user);
   },
 );

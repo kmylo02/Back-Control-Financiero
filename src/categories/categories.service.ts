@@ -104,18 +104,42 @@ const DEFAULT_CATEGORIES = [
 
 @Injectable()
 export class CategoriesService {
+  /** Siembras en curso por usuario, para no sembrar dos veces en paralelo. */
+  private readonly seedingByUser = new Map<string, Promise<void>>();
+
   constructor(
     @InjectModel(Category.name) private categoryModel: Model<CategoryDocument>,
   ) {}
 
-  async seedDefaults(userId: string): Promise<void> {
+  /**
+   * Crea las categorías base de un usuario que todavía no tiene ninguna.
+   *
+   * Nunca borra ni vuelve a crear categorías. La versión anterior borraba las base y las
+   * insertaba de nuevo cuando el conteo no era exacto: les cambiaba el `_id`, dejaba gastos,
+   * ingresos y presupuestos apuntando a categorías inexistentes y, con peticiones
+   * simultáneas, duplicaba o vaciaba la lista (falla 9.3 del rediseño).
+   *
+   * Las categorías base nuevas o faltantes de usuarios existentes se agregan con una migración,
+   * no aquí. El candado es por proceso: alcanza con una sola instancia del backend.
+   */
+  seedDefaults(userId: string): Promise<void> {
+    const inFlight = this.seedingByUser.get(userId);
+    if (inFlight) return inFlight;
+
+    const task = this.seedIfMissing(userId).finally(() =>
+      this.seedingByUser.delete(userId),
+    );
+    this.seedingByUser.set(userId, task);
+    return task;
+  }
+
+  private async seedIfMissing(userId: string): Promise<void> {
     const uid = new Types.ObjectId(userId);
-    const count = await this.categoryModel.countDocuments({
+    const existing = await this.categoryModel.countDocuments({
       userId: uid,
       isDefault: true,
     });
-    if (count === DEFAULT_CATEGORIES.length) return;
-    await this.categoryModel.deleteMany({ userId: uid, isDefault: true });
+    if (existing > 0) return;
     const defaults = DEFAULT_CATEGORIES.map((cat) => ({ ...cat, userId: uid }));
     await this.categoryModel.insertMany(defaults);
   }

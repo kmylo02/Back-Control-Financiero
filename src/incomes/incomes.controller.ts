@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { IncomesService } from './incomes.service';
 import { CreateIncomeDto } from './dto/create-income.dto';
@@ -23,7 +24,7 @@ export class IncomesController {
 
   @Get()
   findAll(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Query('year') year?: string,
     @Query('month') month?: string,
   ) {
@@ -38,13 +39,13 @@ export class IncomesController {
   }
 
   @Post()
-  create(@CurrentUser() user: any, @Body() dto: CreateIncomeDto) {
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateIncomeDto) {
     return this.incomesService.create(user.id, dto);
   }
 
   @Put(':id')
   update(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: CreateIncomeDto,
   ) {
@@ -52,7 +53,7 @@ export class IncomesController {
   }
 
   @Delete(':id')
-  remove(@CurrentUser() user: any, @Param('id') id: string) {
+  remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.incomesService.remove(user.id, id);
   }
 }

@@ -1,5 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import type {
+  CategoryTotalRow,
+  MonthTotalRow,
+  TotalRow,
+} from '../common/types/aggregate-rows';
 import { Model, Types } from 'mongoose';
 import { Expense, ExpenseDocument } from './expense.schema';
 import { CreateExpenseDto } from './dto/create-expense.dto';
@@ -100,7 +105,7 @@ export class ExpensesService {
   ): Promise<number> {
     const start = new Date(year, month - 1, 1);
     const end = new Date(year, month, 1);
-    const result = await this.expenseModel.aggregate([
+    const result = await this.expenseModel.aggregate<TotalRow>([
       {
         $match: {
           userId: new Types.ObjectId(userId),
@@ -118,7 +123,7 @@ export class ExpensesService {
   ): Promise<{ month: number; total: number }[]> {
     const start = new Date(year, 0, 1);
     const end = new Date(year + 1, 0, 1);
-    const result = await this.expenseModel.aggregate([
+    const result = await this.expenseModel.aggregate<MonthTotalRow>([
       {
         $match: {
           userId: new Types.ObjectId(userId),
@@ -139,7 +144,7 @@ export class ExpensesService {
   async getByCategoryForMonth(userId: string, year: number, month: number) {
     const start = new Date(year, month - 1, 1);
     const end = new Date(year, month, 1);
-    return this.expenseModel.aggregate([
+    return this.expenseModel.aggregate<CategoryTotalRow>([
       {
         $match: {
           userId: new Types.ObjectId(userId),

@@ -1,6 +1,7 @@
 import { ApiTags } from '@nestjs/swagger';
 import { Controller, Get, Param, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ReportsService } from './reports.service';
 
@@ -12,7 +13,7 @@ export class ReportsController {
 
   @Get('monthly/:year/:month')
   monthlySummary(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Param('year') year: string,
     @Param('month') month: string,
   ) {
@@ -24,13 +25,13 @@ export class ReportsController {
   }
 
   @Get('yearly/:year')
-  yearlySummary(@CurrentUser() user: any, @Param('year') year: string) {
+  yearlySummary(@CurrentUser() user: AuthUser, @Param('year') year: string) {
     return this.reportsService.getYearlySummary(user.id, parseInt(year));
   }
 
   @Get('compare/:year/:month')
   compareMonths(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Param('year') year: string,
     @Param('month') month: string,
   ) {
@@ -42,7 +43,7 @@ export class ReportsController {
   }
 
   @Get('year-comparison/:year')
-  yearComparison(@CurrentUser() user: any, @Param('year') year: string) {
+  yearComparison(@CurrentUser() user: AuthUser, @Param('year') year: string) {
     return this.reportsService.getYearComparison(user.id, parseInt(year));
   }
 }

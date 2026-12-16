@@ -3,27 +3,46 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
+import { configureApp } from './../src/app.setup';
+import type { HealthPayload } from './../src/health/health.controller';
 
-describe('AppController (e2e)', () => {
+describe('App (e2e)', () => {
   let app: INestApplication<App>;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    configureApp(app); // misma configuración que main.ts
     await app.init();
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  afterAll(async () => {
+    await app.close();
   });
 
-  afterEach(async () => {
-    await app.close();
+  it('GET /health responde ok con la base conectada (sin prefijo /api)', async () => {
+    const res = await request(app.getHttpServer()).get('/health').expect(200);
+    const body = res.body as HealthPayload;
+    expect(body.status).toBe('ok');
+    expect(body.db).toBe('connected');
+  });
+
+  it('GET /api/health no existe', async () => {
+    await request(app.getHttpServer()).get('/api/health').expect(404);
+  });
+
+  it('las rutas de la API exigen token', async () => {
+    await request(app.getHttpServer()).get('/api/categories').expect(401);
+    await request(app.getHttpServer()).get('/api/auth/profile').expect(401);
+  });
+
+  it('un token inválido responde 401', async () => {
+    await request(app.getHttpServer())
+      .get('/api/categories')
+      .set('Authorization', 'Bearer no.es.un.jwt')
+      .expect(401);
   });
 });
