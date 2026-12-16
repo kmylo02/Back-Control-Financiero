@@ -28,6 +28,13 @@ export class Category {
 
   @Prop({ default: false })
   isDefault: boolean;
+
+  /** Las categorías no se borran: se inactivan (dejan de ofrecerse, conservan sus movimientos). */
+  @Prop({ default: true })
+  isActive: boolean;
+
+  @Prop({ type: Date, default: null })
+  inactivatedAt?: Date | null;
 }
 
 export const CategorySchema = SchemaFactory.createForClass(Category);

@@ -3,6 +3,10 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import { CategoriesService } from './categories.service';
 import { Category } from './category.schema';
+import { Expense } from '../expenses/expense.schema';
+import { Income } from '../incomes/income.schema';
+import { Recurring } from '../recurring/recurring.schema';
+import { BillItem } from '../bill-items/bill-item.schema';
 
 describe('CategoriesService.seedDefaults', () => {
   const userId = new Types.ObjectId().toString();
@@ -23,6 +27,11 @@ describe('CategoriesService.seedDefaults', () => {
       providers: [
         CategoriesService,
         { provide: getModelToken(Category.name), useValue: model },
+        // Solo cuentan usos en findAll: aquí no se ejercen.
+        { provide: getModelToken(Expense.name), useValue: {} },
+        { provide: getModelToken(Income.name), useValue: {} },
+        { provide: getModelToken(Recurring.name), useValue: {} },
+        { provide: getModelToken(BillItem.name), useValue: {} },
       ],
     }).compile();
     service = moduleRef.get(CategoriesService);

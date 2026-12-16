@@ -1,4 +1,5 @@
 import type { Migration } from './migration';
+import { categoriesIsActive } from './scripts/20261217-0900-categories-is-active';
 
 /**
  * Registro de migraciones, en orden por id. Se listan a mano (no se leen del disco) para que
@@ -7,4 +8,4 @@ import type { Migration } from './migration';
  * Para agregar una: crear src/migrations/scripts/<id>.ts que exporte un `Migration` y
  * agregarlo al final de esta lista.
  */
-export const MIGRATIONS: readonly Migration[] = [];
+export const MIGRATIONS: readonly Migration[] = [categoriesIsActive];

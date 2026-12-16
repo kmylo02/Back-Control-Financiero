@@ -1,12 +1,31 @@
 import {
+  BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
-  ForbiddenException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Category, CategoryDocument, CategoryType } from './category.schema';
 import { CreateCategoryDto } from './dto/create-category.dto';
+import { UpdateCategoryDto } from './dto/update-category.dto';
+import { Expense, ExpenseDocument } from '../expenses/expense.schema';
+import { Income, IncomeDocument } from '../incomes/income.schema';
+import { Recurring, RecurringDocument } from '../recurring/recurring.schema';
+import { BillItem, BillItemDocument } from '../bill-items/bill-item.schema';
+
+/** Categoría tal como la ve el cliente: con el conteo de movimientos que la usan. */
+export type CategoryView = Record<string, unknown> & {
+  _id: Types.ObjectId;
+  usageCount: number;
+};
+
+/** Nombres únicos sin distinguir mayúsculas (incluye las inactivas). */
+/** Tope por usuario: evita llenar la colección con categorías. */
+const MAX_CATEGORIES_PER_USER = 200;
+
+/** Nombres únicos sin distinguir mayúsculas ni tildes (incluye las inactivas). */
+const NAME_COLLATION = { locale: 'es', strength: 1 } as const;
 
 const DEFAULT_CATEGORIES = [
   {
@@ -109,6 +128,11 @@ export class CategoriesService {
 
   constructor(
     @InjectModel(Category.name) private categoryModel: Model<CategoryDocument>,
+    @InjectModel(Expense.name) private expenseModel: Model<ExpenseDocument>,
+    @InjectModel(Income.name) private incomeModel: Model<IncomeDocument>,
+    @InjectModel(Recurring.name)
+    private recurringModel: Model<RecurringDocument>,
+    @InjectModel(BillItem.name) private billItemModel: Model<BillItemDocument>,
   ) {}
 
   /**
@@ -148,52 +172,166 @@ export class CategoriesService {
     userId: string,
     dto: CreateCategoryDto,
   ): Promise<CategoryDocument> {
-    const category = new this.categoryModel({
-      ...dto,
-      userId: new Types.ObjectId(userId),
-    });
+    const uid = new Types.ObjectId(userId);
+    const total = await this.categoryModel.countDocuments({ userId: uid });
+    if (total >= MAX_CATEGORIES_PER_USER) {
+      throw new BadRequestException(
+        `Llegaste al límite de ${MAX_CATEGORIES_PER_USER} categorías. Inactiva o reutiliza alguna.`,
+      );
+    }
+    await this.assertNameAvailable(uid, dto.name);
+    const category = new this.categoryModel({ ...dto, userId: uid });
     return category.save();
   }
 
+  /**
+   * Lista las categorías del usuario con `usageCount`.
+   * `active: true` → solo activas (formularios); `false` → solo inactivas; sin valor → todas.
+   */
   async findAll(
     userId: string,
-    type?: CategoryType,
-  ): Promise<CategoryDocument[]> {
+    opts: { type?: CategoryType; active?: boolean } = {},
+  ): Promise<CategoryView[]> {
     await this.seedDefaults(userId);
     const uid = new Types.ObjectId(userId);
     const filter: Record<string, unknown> = { userId: uid };
-    if (type) filter.type = { $in: [type, CategoryType.BOTH] };
-    return this.categoryModel.find(filter).sort({ name: 1 }).exec();
+    if (opts.type) filter.type = { $in: [opts.type, CategoryType.BOTH] };
+    // Los documentos anteriores a la migración no tienen isActive: cuentan como activos.
+    if (opts.active === true) filter.isActive = { $ne: false };
+    if (opts.active === false) filter.isActive = false;
+
+    const [categories, usage] = await Promise.all([
+      this.categoryModel
+        .find(filter)
+        .sort({ name: 1 })
+        .collation(NAME_COLLATION)
+        .exec(),
+      this.usageCounts(uid),
+    ]);
+    return categories.map((c) => ({
+      ...(c.toObject() as unknown as Record<string, unknown>),
+      _id: c._id,
+      isActive: c.isActive !== false,
+      usageCount: usage.get(String(c._id)) ?? 0,
+    }));
   }
 
   async update(
     userId: string,
     id: string,
-    dto: Partial<CreateCategoryDto>,
+    dto: UpdateCategoryDto,
   ): Promise<CategoryDocument> {
+    const uid = new Types.ObjectId(userId);
+    const category = await this.findOwned(uid, id);
+
+    if (category.isDefault) {
+      const renames = dto.name !== undefined && dto.name !== category.name;
+      const retypes = dto.type !== undefined && dto.type !== category.type;
+      if (renames || retypes) {
+        throw new BadRequestException(
+          'Las categorías base no se pueden renombrar ni cambiar de tipo.',
+        );
+      }
+    } else if (dto.name !== undefined && dto.name !== category.name) {
+      await this.assertNameAvailable(uid, dto.name, category._id);
+    }
+
+    if (dto.type !== undefined && dto.type !== category.type) {
+      const usage = await this.usageOf(uid, category._id);
+      if (usage > 0) {
+        throw new ConflictException(
+          'No se puede cambiar el tipo: la categoría ya tiene movimientos.',
+        );
+      }
+    }
+
+    category.set(dto);
+    return category.save();
+  }
+
+  /** Inactivar o reactivar. No toca los movimientos que ya usan la categoría. */
+  async setActive(
+    userId: string,
+    id: string,
+    isActive: boolean,
+  ): Promise<CategoryDocument> {
+    const category = await this.findOwned(new Types.ObjectId(userId), id);
+    // Idempotente: repetir la acción no cambia la fecha de inactivación.
+    if ((category.isActive !== false) === isActive) return category;
+    category.isActive = isActive;
+    category.inactivatedAt = isActive ? null : new Date();
+    return category.save();
+  }
+
+  private async findOwned(
+    uid: Types.ObjectId,
+    id: string,
+  ): Promise<CategoryDocument> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException('Categoría no encontrada');
+    }
     const category = await this.categoryModel
-      .findOneAndUpdate(
-        { _id: new Types.ObjectId(id), userId: new Types.ObjectId(userId) },
-        dto,
-        { returnDocument: 'after' },
-      )
+      .findOne({ _id: new Types.ObjectId(id), userId: uid })
       .exec();
     if (!category) throw new NotFoundException('Categoría no encontrada');
     return category;
   }
 
-  async remove(userId: string, id: string): Promise<void> {
-    const category = await this.categoryModel
-      .findOne({
-        _id: new Types.ObjectId(id),
-        userId: new Types.ObjectId(userId),
-      })
-      .exec();
-    if (!category) throw new NotFoundException('Categoría no encontrada');
-    if (category.isDefault)
-      throw new ForbiddenException(
-        'No se pueden eliminar categorías predeterminadas',
-      );
-    await this.categoryModel.deleteOne({ _id: new Types.ObjectId(id) }).exec();
+  /** El nombre no puede repetirse entre las categorías del usuario, activas o inactivas. */
+  private async assertNameAvailable(
+    uid: Types.ObjectId,
+    name: string,
+    exceptId?: Types.ObjectId,
+  ): Promise<void> {
+    const filter: Record<string, unknown> = { userId: uid, name };
+    if (exceptId) filter._id = { $ne: exceptId };
+    const taken = await this.categoryModel
+      .exists(filter)
+      .collation(NAME_COLLATION);
+    if (taken) {
+      throw new ConflictException('Ya tienes una categoría con ese nombre.');
+    }
+  }
+
+  /** Usos de una sola categoría (sin recorrer las demás). */
+  private async usageOf(
+    uid: Types.ObjectId,
+    categoryId: Types.ObjectId,
+  ): Promise<number> {
+    const filter = { userId: uid, categoryId };
+    const models: Pick<Model<object>, 'countDocuments'>[] = [
+      this.expenseModel,
+      this.incomeModel,
+      this.recurringModel,
+      this.billItemModel,
+    ];
+    const counts = await Promise.all(
+      models.map((m) => m.countDocuments(filter)),
+    );
+    return counts.reduce((a, b) => a + b, 0);
+  }
+
+  /** Movimientos, recurrentes y partidas de agenda que usan cada categoría del usuario. */
+  private async usageCounts(uid: Types.ObjectId): Promise<Map<string, number>> {
+    const pipeline = [
+      { $match: { userId: uid, categoryId: { $ne: null } } },
+      { $group: { _id: '$categoryId', n: { $sum: 1 } } },
+    ];
+    const models: Pick<Model<object>, 'aggregate'>[] = [
+      this.expenseModel,
+      this.incomeModel,
+      this.recurringModel,
+      this.billItemModel,
+    ];
+    const rows = await Promise.all(
+      models.map((m) =>
+        m.aggregate<{ _id: Types.ObjectId; n: number }>(pipeline),
+      ),
+    );
+    const total = new Map<string, number>();
+    for (const row of rows.flat()) {
+      total.set(String(row._id), (total.get(String(row._id)) ?? 0) + row.n);
+    }
+    return total;
   }
 }
