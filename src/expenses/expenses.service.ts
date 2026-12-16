@@ -79,7 +79,7 @@ export class ExpensesService {
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id), userId: new Types.ObjectId(userId) },
         update,
-        { new: true },
+        { returnDocument: 'after' },
       )
       .populate('categoryId', 'name icon color')
       .exec();

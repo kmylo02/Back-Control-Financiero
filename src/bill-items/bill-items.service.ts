@@ -48,7 +48,7 @@ export class BillItemsService {
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id), userId: new Types.ObjectId(userId) },
         update,
-        { new: true },
+        { returnDocument: 'after' },
       )
       .populate('categoryId', 'name color icon')
       .exec();

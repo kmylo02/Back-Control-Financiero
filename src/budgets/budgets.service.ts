@@ -24,7 +24,7 @@ export class BudgetsService {
           month: dto.month,
         },
         { totalLimit: dto.totalLimit, categoryLimits },
-        { new: true, upsert: true },
+        { returnDocument: 'after', upsert: true },
       )
       .exec();
   }

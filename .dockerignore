@@ -1,4 +1,12 @@
 node_modules
 dist
-.env
+coverage
+.git
 *.log
+# Secretos y respaldos de la base: nunca deben llegar al contexto de build
+# (quedarían en la capa `COPY . .` de la etapa builder y en la caché).
+.env*
+!.env*.example
+*.archive
+*.archive.gz
+backups

@@ -175,7 +175,7 @@ export class CategoriesService {
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id), userId: new Types.ObjectId(userId) },
         dto,
-        { new: true },
+        { returnDocument: 'after' },
       )
       .exec();
     if (!category) throw new NotFoundException('Categoría no encontrada');
