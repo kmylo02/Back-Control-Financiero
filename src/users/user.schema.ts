@@ -3,6 +3,11 @@ import { Document } from 'mongoose';
 
 export type UserDocument = User & Document;
 
+/** Tema de la interfaz elegido por el usuario; `system` sigue prefers-color-scheme. */
+export const THEME_PREFERENCES = ['light', 'dark', 'system'] as const;
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'system';
+
 @Schema({ timestamps: true })
 export class User {
   @Prop({ required: true, trim: true })
@@ -19,6 +24,14 @@ export class User {
 
   @Prop({ default: true })
   isActive: boolean;
+
+  // Documentos anteriores al rediseño no tienen el campo: Mongoose aplica el default al leerlos.
+  @Prop({
+    type: String,
+    enum: THEME_PREFERENCES,
+    default: DEFAULT_THEME_PREFERENCE,
+  })
+  themePreference: ThemePreference;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

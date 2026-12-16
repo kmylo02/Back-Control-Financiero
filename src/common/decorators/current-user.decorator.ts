@@ -4,7 +4,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import type { UserDocument } from '../../users/user.schema';
+import {
+  DEFAULT_THEME_PREFERENCE,
+  type ThemePreference,
+  type UserDocument,
+} from '../../users/user.schema';
 
 /** Datos del usuario autenticado que usan los controladores. */
 export interface AuthUser {
@@ -12,6 +16,7 @@ export interface AuthUser {
   name: string;
   email: string;
   currency: string;
+  themePreference: ThemePreference;
 }
 
 /** Request de Express después de pasar por JwtStrategy.validate(). */
@@ -23,6 +28,7 @@ export function toAuthUser(user: UserDocument): AuthUser {
     name: user.name,
     email: user.email,
     currency: user.currency,
+    themePreference: user.themePreference ?? DEFAULT_THEME_PREFERENCE,
   };
 }
 
