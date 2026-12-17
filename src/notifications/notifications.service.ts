@@ -23,24 +23,35 @@ export class NotificationsService {
 
   async findAll(userId: string): Promise<NotificationDocument[]> {
     return this.notifModel
-      .find({ userId })
+      .find({ userId: new Types.ObjectId(userId) })
       .sort({ createdAt: -1 })
       .limit(50)
       .exec();
   }
 
   async markRead(userId: string, id: string): Promise<void> {
-    await this.notifModel.updateOne({ _id: id, userId }, { read: true }).exec();
+    if (!Types.ObjectId.isValid(id)) return;
+    await this.notifModel
+      .updateOne(
+        { _id: new Types.ObjectId(id), userId: new Types.ObjectId(userId) },
+        { read: true },
+      )
+      .exec();
   }
 
   async markAllRead(userId: string): Promise<void> {
     await this.notifModel
-      .updateMany({ userId, read: false }, { read: true })
+      .updateMany(
+        { userId: new Types.ObjectId(userId), read: false },
+        { read: true },
+      )
       .exec();
   }
 
   async countUnread(userId: string): Promise<number> {
-    return this.notifModel.countDocuments({ userId, read: false }).exec();
+    return this.notifModel
+      .countDocuments({ userId: new Types.ObjectId(userId), read: false })
+      .exec();
   }
 
   private async create(

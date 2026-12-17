@@ -47,6 +47,10 @@ export class BillItem {
   @Prop({ type: Types.ObjectId })
   recurringSourceId?: Types.ObjectId;
 
+  /** Regla recurrente que generó este pago (a lo más uno por regla y mes). */
+  @Prop({ type: Types.ObjectId })
+  recurringId?: Types.ObjectId;
+
   /** Día pedido originalmente: un pago del 31 vuelve al 31 en los meses que lo tienen. */
   @Prop({ min: 1, max: 31 })
   preferredDay?: number;
@@ -56,6 +60,14 @@ export const BillItemSchema = SchemaFactory.createForClass(BillItem);
 
 // Listado por usuario y mes.
 BillItemSchema.index({ userId: 1, year: 1, month: 1 });
+// Una sola generación por regla y mes, aunque el proceso corra dos veces.
+BillItemSchema.index(
+  { userId: 1, recurringId: 1, year: 1, month: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { recurringId: { $exists: true } },
+  },
+);
 // Una sola copia por pago de origen y mes, aunque lleguen dos peticiones a la vez.
 BillItemSchema.index(
   { userId: 1, recurringSourceId: 1, year: 1, month: 1 },

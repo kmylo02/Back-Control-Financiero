@@ -7,6 +7,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { TotalRow } from '../common/types/aggregate-rows';
 import { Model, Types } from 'mongoose';
 import { CategoriesService } from '../categories/categories.service';
+import { RecurringService } from '../recurring/recurring.service';
 import { BillItem, BillItemDocument, BillStatus } from './bill-item.schema';
 import { CreateBillItemDto } from './dto/create-bill-item.dto';
 
@@ -30,7 +31,39 @@ export class BillItemsService {
   constructor(
     @InjectModel(BillItem.name) private billModel: Model<BillItemDocument>,
     private readonly categories: CategoriesService,
+    private readonly recurring: RecurringService,
   ) {}
+
+  /** "Repetir cada mes": además de marcar el pago, deja creada la regla recurrente. */
+  private async ensureRule(
+    userId: string,
+    bill: BillItemDocument,
+  ): Promise<void> {
+    if (!bill.isRecurring) return;
+    const categoryId = bill.categoryId
+      ? String(
+          (bill.categoryId as { _id?: Types.ObjectId })._id ?? bill.categoryId,
+        )
+      : null;
+    const ruleId = await this.recurring.ensureFromBill(userId, {
+      name: bill.name,
+      amount: bill.amount,
+      categoryId,
+      day: bill.preferredDay ?? bill.dueDay,
+      year: bill.year,
+      month: bill.month,
+    });
+    if (ruleId && !bill.recurringId) {
+      // Si la regla ya generó este mes, el índice único impide duplicar el vínculo.
+      await this.billModel
+        .updateOne(
+          { _id: bill._id, userId: bill.userId },
+          { recurringId: ruleId },
+        )
+        .exec()
+        .catch(() => undefined);
+    }
+  }
 
   async findByMonth(
     userId: string,
@@ -63,6 +96,7 @@ export class BillItemsService {
       paidAt: paid ? new Date() : undefined,
     });
     const saved = await bill.save();
+    await this.ensureRule(userId, saved);
     return saved.populate('categoryId', 'name color icon');
   }
 
@@ -111,6 +145,7 @@ export class BillItemsService {
       .populate('categoryId', 'name color icon')
       .exec();
     if (!bill) throw new NotFoundException('Pago no encontrado');
+    await this.ensureRule(userId, bill);
     return bill;
   }
 
@@ -201,6 +236,7 @@ export class BillItemsService {
     const prevMonth = month === 1 ? 12 : month - 1;
     const prevYear = month === 1 ? year - 1 : year;
 
+    const paused = await this.recurring.pausedIds(userId);
     const [source, current] = await Promise.all([
       this.billModel
         .find({
@@ -208,6 +244,8 @@ export class BillItemsService {
           year: prevYear,
           month: prevMonth,
           isRecurring: true,
+          // Una regla pausada no se vuelve a copiar a la agenda.
+          recurringId: { $nin: paused },
         })
         .lean()
         .exec(),
@@ -216,6 +254,10 @@ export class BillItemsService {
     const key = (name: string, day: number) =>
       `${name.trim().toLowerCase()}|${day}`;
     const taken = new Set(current.map((b) => key(b.name, b.dueDay)));
+    // Una regla que ya tiene su pago este mes (aunque el usuario movió el día) no se vuelve a traer.
+    const takenRules = new Set(
+      current.filter((b) => b.recurringId).map((b) => String(b.recurringId)),
+    );
     const max = daysInMonth(year, month);
 
     const pending = source
@@ -224,7 +266,11 @@ export class BillItemsService {
         return { b, preferredDay, dueDay: Math.min(preferredDay, max) };
       })
       // Pagos que ya están (por ejemplo creados a mano) no se vuelven a traer.
-      .filter(({ b, dueDay }) => !taken.has(key(b.name, dueDay)));
+      .filter(
+        ({ b, dueDay }) =>
+          !taken.has(key(b.name, dueDay)) &&
+          !(b.recurringId && takenRules.has(String(b.recurringId))),
+      );
 
     // Upsert por pago de origen + mes: si dos peticiones llegan a la vez, la segunda no duplica.
     const ops = pending.map(({ b, preferredDay, dueDay }) => ({
@@ -240,14 +286,27 @@ export class BillItemsService {
             status: BillStatus.PENDING,
             isRecurring: true,
             notes: b.notes,
+            // Conserva el vínculo con la regla: la tarea diaria reconoce la copia y no la duplica.
+            ...(b.recurringId ? { recurringId: b.recurringId } : {}),
           },
         },
         upsert: true,
       },
     }));
     if (ops.length === 0) return 0;
-    const result = await this.billModel.bulkWrite(ops, { ordered: false });
-    return result.upsertedCount;
+    try {
+      const result = await this.billModel.bulkWrite(ops, { ordered: false });
+      return result.upsertedCount;
+    } catch (e) {
+      // Una petición simultánea ya creó el pago (índice único): no es un error para quien llama.
+      if ((e as { code?: number }).code === 11000) {
+        return (
+          (e as { result?: { upsertedCount?: number } }).result
+            ?.upsertedCount ?? 0
+        );
+      }
+      throw e;
+    }
   }
 
   async copyToNextMonth(

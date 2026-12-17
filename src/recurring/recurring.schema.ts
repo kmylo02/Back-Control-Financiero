@@ -22,7 +22,7 @@ export class Recurring {
   @Prop({ required: true, trim: true })
   name: string;
 
-  @Prop({ required: true })
+  @Prop({ required: true, min: 0 })
   amount: number;
 
   @Prop({ type: Types.ObjectId, ref: 'Category', required: true })
@@ -34,17 +34,28 @@ export class Recurring {
   @Prop({ enum: RecurringType, default: RecurringType.EXPENSE })
   type: RecurringType;
 
-  @Prop({ default: 1, min: 1, max: 28 })
+  /** 1–31. El 31 cae el último día de los meses más cortos. */
+  @Prop({ default: 1, min: 1, max: 31 })
   dayOfMonth: number;
 
+  /** Pausada = no genera nada. Las reglas no se borran. */
   @Prop({ default: true })
   isActive: boolean;
 
   @Prop({ type: Date, default: null })
   lastGeneratedAt: Date | null;
 
+  /** "YYYY-MM" del último mes que se generó o confirmó (evita duplicar en el mismo mes). */
+  @Prop({ type: String })
+  lastGeneratedKey?: string;
+
+  /** "YYYY-MM" del último mes en que se avisó (modo manual): un solo aviso por mes. */
+  @Prop({ type: String })
+  lastNotifiedKey?: string;
+
   @Prop({ trim: true, default: '' })
   notes: string;
 }
 
 export const RecurringSchema = SchemaFactory.createForClass(Recurring);
+RecurringSchema.index({ userId: 1, isActive: 1 });
