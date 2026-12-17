@@ -7,8 +7,8 @@ import {
   NotificationDocument,
   NotificationType,
 } from './notification.schema';
-import { ExpensesService } from '../expenses/expenses.service';
-import { BudgetsService } from '../budgets/budgets.service';
+import { ReportsService } from '../reports/reports.service';
+import { bogotaToday } from '../common/utils/bogota-date';
 import { RecurringService } from '../recurring/recurring.service';
 
 @Injectable()
@@ -16,8 +16,7 @@ export class NotificationsService {
   constructor(
     @InjectModel(Notification.name)
     private notifModel: Model<NotificationDocument>,
-    private expensesService: ExpensesService,
-    private budgetsService: BudgetsService,
+    private reportsService: ReportsService,
     private recurringService: RecurringService,
   ) {}
 
@@ -79,32 +78,15 @@ export class NotificationsService {
 
   // Llamado desde un job externo o manualmente para un usuario específico
   async checkUserBudget(userId: string): Promise<void> {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth() + 1;
-
-    const totalSpent = await this.expensesService.getTotalByMonth(
+    // El resumen mensual ya suma movimientos y agenda pagada, y proyecta lo pendiente.
+    const { year, month } = bogotaToday();
+    const monthly = await this.reportsService.getMonthlySummary(
       userId,
       year,
       month,
     );
-    const byCat = await this.expensesService.getByCategoryForMonth(
-      userId,
-      year,
-      month,
-    );
-    const byCatMapped = byCat.map((c) => ({
-      categoryId: c._id.toString(),
-      total: c.total,
-    }));
-
-    const summary = await this.budgetsService.getSummary(
-      userId,
-      year,
-      month,
-      totalSpent,
-      byCatMapped,
-    );
+    const summary = monthly.budget;
+    const totalSpent = monthly.totalGastado;
 
     if (!summary.budget) return;
 

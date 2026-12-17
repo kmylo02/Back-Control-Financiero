@@ -4,7 +4,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { TotalRow } from '../common/types/aggregate-rows';
+import type {
+  CategoryTotalRow,
+  MonthTotalRow,
+  TotalRow,
+} from '../common/types/aggregate-rows';
 import { Model, Types } from 'mongoose';
 import { CategoriesService } from '../categories/categories.service';
 import { RecurringService } from '../recurring/recurring.service';
@@ -221,6 +225,106 @@ export class BillItemsService {
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]);
     return result[0]?.total ?? 0;
+  }
+
+  /** Pagado por mes de un año (los pagos de agenda cuentan como gasto al marcarse pagados). */
+  async getMonthlyPaidTotals(
+    userId: string,
+    year: number,
+  ): Promise<{ month: number; total: number }[]> {
+    const rows = await this.billModel.aggregate<MonthTotalRow>([
+      {
+        $match: {
+          userId: new Types.ObjectId(userId),
+          year,
+          status: BillStatus.PAID,
+        },
+      },
+      {
+        $group: { _id: { month: '$month' }, total: { $sum: '$amount' } },
+      },
+      { $sort: { '_id.month': 1 } },
+    ]);
+    return rows.map((r) => ({ month: r._id.month, total: r.total }));
+  }
+
+  /** Lo que falta por pagar en la agenda del mes, en total y por categoría. */
+  async getPendingByMonth(
+    userId: string,
+    year: number,
+    month: number,
+  ): Promise<{
+    total: number;
+    byCategory: { categoryId: string; total: number }[];
+  }> {
+    const rows = await this.billModel.aggregate<{
+      _id: Types.ObjectId | null;
+      total: number;
+    }>([
+      {
+        $match: {
+          userId: new Types.ObjectId(userId),
+          year,
+          month,
+          status: BillStatus.PENDING,
+        },
+      },
+      { $group: { _id: '$categoryId', total: { $sum: '$amount' } } },
+    ]);
+    return {
+      total: rows.reduce((acc, r) => acc + r.total, 0),
+      byCategory: rows
+        .filter((r) => r._id)
+        .map((r) => ({ categoryId: String(r._id), total: r.total })),
+    };
+  }
+
+  /** Pagado por categoría en el mes, con la categoría (los pagos sin categoría solo suman al total). */
+  async getPaidByCategory(
+    userId: string,
+    year: number,
+    month: number,
+  ): Promise<CategoryTotalRow[]> {
+    return this.billModel.aggregate<CategoryTotalRow>([
+      {
+        $match: {
+          userId: new Types.ObjectId(userId),
+          year,
+          month,
+          status: BillStatus.PAID,
+          categoryId: { $exists: true, $ne: null },
+        },
+      },
+      {
+        $group: {
+          _id: '$categoryId',
+          total: { $sum: '$amount' },
+          count: { $sum: 1 },
+        },
+      },
+      {
+        // Une solo categorías del mismo usuario y expone lo mínimo para el reporte.
+        $lookup: {
+          from: 'categories',
+          let: { cid: '$_id' },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ['$_id', '$$cid'] },
+                    { $eq: ['$userId', new Types.ObjectId(userId)] },
+                  ],
+                },
+              },
+            },
+            { $project: { name: 1, icon: 1, color: 1, type: 1 } },
+          ],
+          as: 'category',
+        },
+      },
+      { $unwind: '$category' },
+    ]);
   }
 
   /**

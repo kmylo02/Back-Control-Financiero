@@ -6,6 +6,7 @@ import { NotificationsController } from './notifications.controller';
 import { ExpensesModule } from '../expenses/expenses.module';
 import { BudgetsModule } from '../budgets/budgets.module';
 import { RecurringModule } from '../recurring/recurring.module';
+import { ReportsModule } from '../reports/reports.module';
 import { UsersModule } from '../users/users.module';
 
 @Module({
@@ -16,6 +17,7 @@ import { UsersModule } from '../users/users.module';
     ExpensesModule,
     BudgetsModule,
     RecurringModule,
+    ReportsModule,
     UsersModule,
   ],
   providers: [NotificationsService],

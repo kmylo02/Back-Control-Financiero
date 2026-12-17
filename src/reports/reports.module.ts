@@ -10,5 +10,6 @@ import { BillItemsModule } from '../bill-items/bill-items.module';
   imports: [ExpensesModule, IncomesModule, BudgetsModule, BillItemsModule],
   providers: [ReportsService],
   controllers: [ReportsController],
+  exports: [ReportsService],
 })
 export class ReportsModule {}

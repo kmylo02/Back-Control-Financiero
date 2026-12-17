@@ -178,10 +178,23 @@ export class ExpensesService {
         },
       },
       {
+        // Une solo categorías del mismo usuario y expone lo mínimo para el reporte.
         $lookup: {
           from: 'categories',
-          localField: '_id',
-          foreignField: '_id',
+          let: { cid: '$_id' },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ['$_id', '$$cid'] },
+                    { $eq: ['$userId', new Types.ObjectId(userId)] },
+                  ],
+                },
+              },
+            },
+            { $project: { name: 1, icon: 1, color: 1, type: 1 } },
+          ],
           as: 'category',
         },
       },

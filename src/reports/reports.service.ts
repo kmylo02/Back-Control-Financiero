@@ -3,6 +3,7 @@ import { ExpensesService } from '../expenses/expenses.service';
 import { IncomesService } from '../incomes/incomes.service';
 import { BudgetsService } from '../budgets/budgets.service';
 import { BillItemsService } from '../bill-items/bill-items.service';
+import type { CategoryTotalRow } from '../common/types/aggregate-rows';
 
 @Injectable()
 export class ReportsService {
@@ -14,58 +15,108 @@ export class ReportsService {
   ) {}
 
   async getMonthlySummary(userId: string, year: number, month: number) {
-    const [expenses, incomes, byCategoryRaw, agendaTotalPaid] =
+    const [expenses, incomes, byCategoryRaw, agendaPaid, agendaCats, pending] =
       await Promise.all([
         this.expensesService.getTotalByMonth(userId, year, month),
         this.incomesService.getTotalByMonth(userId, year, month),
         this.expensesService.getByCategoryForMonth(userId, year, month),
         this.billItemsService.getTotalPaidByMonth(userId, year, month),
+        this.billItemsService.getPaidByCategory(userId, year, month),
+        this.billItemsService.getPendingByMonth(userId, year, month),
       ]);
 
-    const byCategory = byCategoryRaw.map((c) => ({
-      categoryId: c._id.toString(),
-      total: c.total,
-      count: c.count,
-    }));
+    // Los pagos de agenda pagados cuentan como gasto de su categoría (§9.2).
+    const merged = new Map<string, CategoryTotalRow>();
+    for (const row of [...byCategoryRaw, ...agendaCats]) {
+      const key = row._id.toString();
+      const prev = merged.get(key);
+      merged.set(
+        key,
+        prev
+          ? {
+              ...prev,
+              total: prev.total + row.total,
+              count: prev.count + row.count,
+            }
+          : { ...row },
+      );
+    }
+    const byCategory = [...merged.values()].sort((x, y) => y.total - x.total);
+
+    const pendingByCategory = new Map(
+      pending.byCategory.map((p) => [p.categoryId, p.total]),
+    );
+    const totalGastado = expenses + agendaPaid;
 
     const budgetSummary = await this.budgetsService.getSummary(
       userId,
       year,
       month,
-      expenses,
-      byCategory,
+      totalGastado,
+      byCategory
+        .map((c) => ({
+          categoryId: c._id.toString(),
+          total: c.total,
+          pending: pendingByCategory.get(c._id.toString()) ?? 0,
+        }))
+        .concat(
+          pending.byCategory
+            .filter((p) => !merged.has(p.categoryId))
+            .map((p) => ({
+              categoryId: p.categoryId,
+              total: 0,
+              pending: p.total,
+            })),
+        ),
+      pending.total,
     );
-
-    const totalGastado = expenses + agendaTotalPaid;
 
     return {
       year,
       month,
       totalExpenses: expenses,
-      agendaTotalPaid,
+      agendaTotalPaid: agendaPaid,
+      agendaTotalPending: pending.total,
       totalGastado,
       totalIncomes: incomes,
       balance: incomes - totalGastado,
-      byCategory: byCategoryRaw,
+      byCategory,
       budget: budgetSummary,
     };
   }
 
+  /** Año completo: los gastos de cada mes suman movimientos y pagos de agenda pagados. */
   async getYearlySummary(userId: string, year: number) {
-    const [expensesByMonth, incomesByMonth] = await Promise.all([
+    const [expensesByMonth, incomesByMonth, agendaByMonth] = await Promise.all([
       this.expensesService.getMonthlyTotals(userId, year),
       this.incomesService.getMonthlyTotals(userId, year),
+      this.billItemsService.getMonthlyPaidTotals(userId, year),
     ]);
 
     const months = Array.from({ length: 12 }, (_, i) => i + 1);
     const data = months.map((m) => {
-      const exp = expensesByMonth.find((e) => e.month === m)?.total ?? 0;
+      const movements = expensesByMonth.find((e) => e.month === m)?.total ?? 0;
+      const agenda = agendaByMonth.find((e) => e.month === m)?.total ?? 0;
       const inc = incomesByMonth.find((i) => i.month === m)?.total ?? 0;
-      return { month: m, expenses: exp, incomes: inc, balance: inc - exp };
+      const exp = movements + agenda;
+      return {
+        month: m,
+        expenses: exp,
+        movementExpenses: movements,
+        agendaPaid: agenda,
+        incomes: inc,
+        balance: inc - exp,
+        savingsRate: inc > 0 ? Math.round(((inc - exp) / inc) * 100) : null,
+      };
     });
 
     const totalExpenses = data.reduce((acc, d) => acc + d.expenses, 0);
     const totalIncomes = data.reduce((acc, d) => acc + d.incomes, 0);
+    // Promedios sobre los meses con actividad, no sobre 12 (un año en curso no tiene 12 meses).
+    const activeMonths = Math.max(
+      1,
+      data.filter((d) => d.expenses > 0 || d.incomes > 0).length,
+    );
 
     return {
       year,
@@ -73,8 +124,13 @@ export class ReportsService {
       totalExpenses,
       totalIncomes,
       balance: totalIncomes - totalExpenses,
-      averageMonthlyExpense: totalExpenses / 12,
-      averageMonthlyIncome: totalIncomes / 12,
+      savingsRate:
+        totalIncomes > 0
+          ? Math.round(((totalIncomes - totalExpenses) / totalIncomes) * 100)
+          : null,
+      activeMonths,
+      averageMonthlyExpense: totalExpenses / activeMonths,
+      averageMonthlyIncome: totalIncomes / activeMonths,
     };
   }
 

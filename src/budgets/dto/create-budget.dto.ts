@@ -1,38 +1,41 @@
 import {
-  IsNumber,
+  ArrayMaxSize,
   IsArray,
-  IsOptional,
-  Min,
-  Max,
-  ValidateNested,
+  IsInt,
   IsMongoId,
+  Max,
+  Min,
+  ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { IsAmount, optional } from '../../common/dto/movement-fields';
 
 export class CategoryLimitDto {
   @IsMongoId()
   categoryId: string;
 
-  @IsNumber()
-  @Min(0)
+  @IsAmount()
   limit: number;
 }
 
 export class CreateBudgetDto {
-  @IsNumber()
+  @IsInt()
+  @Min(2000)
+  @Max(2100)
   year: number;
 
-  @IsNumber()
+  @IsInt()
   @Min(1)
   @Max(12)
   month: number;
 
-  @IsNumber()
-  @Min(0)
+  @IsAmount()
   totalLimit: number;
 
+  /** Si se omite, se conservan los límites por categoría que ya tenía el mes. */
   @IsArray()
-  @IsOptional()
+  @ArrayMaxSize(100)
+  @optional()
   @ValidateNested({ each: true })
   @Type(() => CategoryLimitDto)
   categoryLimits?: CategoryLimitDto[];
