@@ -1,14 +1,35 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { TotalRow } from '../common/types/aggregate-rows';
 import { Model, Types } from 'mongoose';
+import { CategoriesService } from '../categories/categories.service';
 import { BillItem, BillItemDocument, BillStatus } from './bill-item.schema';
 import { CreateBillItemDto } from './dto/create-bill-item.dto';
+
+/** Días que tiene un mes (el día 31 no existe en abril). */
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function assertDayExists(
+  dto: Pick<CreateBillItemDto, 'dueDay' | 'year' | 'month'>,
+) {
+  if (dto.dueDay > daysInMonth(dto.year, dto.month)) {
+    throw new BadRequestException(
+      `Ese mes no tiene día ${dto.dueDay}. Elige una fecha del mes.`,
+    );
+  }
+}
 
 @Injectable()
 export class BillItemsService {
   constructor(
     @InjectModel(BillItem.name) private billModel: Model<BillItemDocument>,
+    private readonly categories: CategoriesService,
   ) {}
 
   async findByMonth(
@@ -19,7 +40,7 @@ export class BillItemsService {
     return this.billModel
       .find({ userId: new Types.ObjectId(userId), year, month })
       .populate('categoryId', 'name color icon')
-      .sort({ dueDay: 1 })
+      .sort({ dueDay: 1, createdAt: 1 })
       .exec();
   }
 
@@ -27,27 +48,64 @@ export class BillItemsService {
     userId: string,
     dto: CreateBillItemDto,
   ): Promise<BillItemDocument> {
+    assertDayExists(dto);
+    if (dto.categoryId) {
+      await this.categories.assertUsable(userId, dto.categoryId, 'expense');
+    }
+    const { paid, ...rest } = dto;
     const bill = new this.billModel({
-      ...dto,
+      ...rest,
       userId: new Types.ObjectId(userId),
       categoryId: dto.categoryId
         ? new Types.ObjectId(dto.categoryId)
         : undefined,
+      status: paid ? BillStatus.PAID : BillStatus.PENDING,
+      paidAt: paid ? new Date() : undefined,
     });
-    return bill.save();
+    const saved = await bill.save();
+    return saved.populate('categoryId', 'name color icon');
   }
 
   async update(
     userId: string,
     id: string,
-    dto: Partial<CreateBillItemDto>,
+    dto: CreateBillItemDto,
   ): Promise<BillItemDocument> {
-    const update: Record<string, unknown> = { ...dto };
-    if (dto.categoryId) update.categoryId = new Types.ObjectId(dto.categoryId);
+    assertDayExists(dto);
+    const filter = {
+      _id: new Types.ObjectId(id),
+      userId: new Types.ObjectId(userId),
+    };
+    const current = await this.billModel
+      .findOne(filter)
+      .select('categoryId status')
+      .lean()
+      .exec();
+    if (!current) throw new NotFoundException('Pago no encontrado');
+
+    const { paid, categoryId, ...rest } = dto;
+    const update: Record<string, unknown> = { ...rest };
+    const unset: Record<string, 1> = {};
+    if (categoryId === null) {
+      // "Sin categoría": se quita la anterior (omitir el campo la conservaría).
+      unset.categoryId = 1;
+    } else if (categoryId) {
+      // Solo se valida si cambia: el pago conserva su categoría aunque ya esté inactiva.
+      if (String(current.categoryId ?? '') !== categoryId) {
+        await this.categories.assertUsable(userId, categoryId, 'expense');
+      }
+      update.categoryId = new Types.ObjectId(categoryId);
+    }
+    if (paid !== undefined && paid !== (current.status === BillStatus.PAID)) {
+      update.status = paid ? BillStatus.PAID : BillStatus.PENDING;
+      update.paidAt = paid ? new Date() : null;
+    }
     const bill = await this.billModel
       .findOneAndUpdate(
-        { _id: new Types.ObjectId(id), userId: new Types.ObjectId(userId) },
-        update,
+        filter,
+        Object.keys(unset).length > 0
+          ? { $set: update, $unset: unset }
+          : update,
         { returnDocument: 'after' },
       )
       .populate('categoryId', 'name color icon')
@@ -56,6 +114,39 @@ export class BillItemsService {
     return bill;
   }
 
+  /** Marca como pagado o deshace. Idempotente: repetir la misma acción no cambia nada. */
+  async setPaid(
+    userId: string,
+    id: string,
+    paid: boolean,
+  ): Promise<BillItemDocument> {
+    const filter = {
+      _id: new Types.ObjectId(id),
+      userId: new Types.ObjectId(userId),
+    };
+    const current = await this.billModel
+      .findOne(filter)
+      .select('status')
+      .lean()
+      .exec();
+    if (!current) throw new NotFoundException('Pago no encontrado');
+    if ((current.status === BillStatus.PAID) !== paid) {
+      await this.billModel
+        .updateOne(filter, {
+          status: paid ? BillStatus.PAID : BillStatus.PENDING,
+          paidAt: paid ? new Date() : null,
+        })
+        .exec();
+    }
+    const bill = await this.billModel
+      .findOne(filter)
+      .populate('categoryId', 'name color icon')
+      .exec();
+    if (!bill) throw new NotFoundException('Pago no encontrado');
+    return bill;
+  }
+
+  /** Compatibilidad con clientes anteriores. Los nuevos usan `setPaid`. */
   async toggleStatus(userId: string, id: string): Promise<BillItemDocument> {
     const bill = await this.billModel
       .findOne({
@@ -64,10 +155,7 @@ export class BillItemsService {
       })
       .exec();
     if (!bill) throw new NotFoundException('Pago no encontrado');
-    bill.status =
-      bill.status === BillStatus.PAID ? BillStatus.PENDING : BillStatus.PAID;
-    bill.paidAt = bill.status === BillStatus.PAID ? new Date() : undefined;
-    return bill.save();
+    return this.setPaid(userId, id, bill.status !== BillStatus.PAID);
   }
 
   async remove(userId: string, id: string): Promise<void> {
@@ -100,44 +188,78 @@ export class BillItemsService {
     return result[0]?.total ?? 0;
   }
 
-  async copyToNextMonth(
+  /**
+   * "Traer recurrentes": copia a `year/month` los pagos marcados como recurrentes del mes
+   * anterior que todavía no estén (mismo nombre y día). Quedan pendientes. No duplica si se repite.
+   */
+  async bringRecurring(
     userId: string,
     year: number,
     month: number,
   ): Promise<number> {
     const uid = new Types.ObjectId(userId);
-    let nextMonth = month + 1;
-    let nextYear = year;
-    if (nextMonth > 12) {
-      nextMonth = 1;
-      nextYear++;
-    }
+    const prevMonth = month === 1 ? 12 : month - 1;
+    const prevYear = month === 1 ? year - 1 : year;
 
-    const existing = await this.billModel.countDocuments({
-      userId: uid,
-      year: nextYear,
-      month: nextMonth,
-    });
-    if (existing > 0) return 0;
+    const [source, current] = await Promise.all([
+      this.billModel
+        .find({
+          userId: uid,
+          year: prevYear,
+          month: prevMonth,
+          isRecurring: true,
+        })
+        .lean()
+        .exec(),
+      this.billModel.find({ userId: uid, year, month }).lean().exec(),
+    ]);
+    const key = (name: string, day: number) =>
+      `${name.trim().toLowerCase()}|${day}`;
+    const taken = new Set(current.map((b) => key(b.name, b.dueDay)));
+    const max = daysInMonth(year, month);
 
-    const bills = await this.billModel
-      .find({ userId: uid, year, month, isRecurring: true })
-      .exec();
-    if (bills.length === 0) return 0;
+    const pending = source
+      .map((b) => {
+        const preferredDay = b.preferredDay ?? b.dueDay;
+        return { b, preferredDay, dueDay: Math.min(preferredDay, max) };
+      })
+      // Pagos que ya están (por ejemplo creados a mano) no se vuelven a traer.
+      .filter(({ b, dueDay }) => !taken.has(key(b.name, dueDay)));
 
-    const copies = bills.map((b) => ({
-      userId: uid,
-      name: b.name,
-      amount: b.amount,
-      categoryId: b.categoryId,
-      dueDay: b.dueDay,
-      year: nextYear,
-      month: nextMonth,
-      status: BillStatus.PENDING,
-      isRecurring: true,
-      notes: b.notes,
+    // Upsert por pago de origen + mes: si dos peticiones llegan a la vez, la segunda no duplica.
+    const ops = pending.map(({ b, preferredDay, dueDay }) => ({
+      updateOne: {
+        filter: { userId: uid, recurringSourceId: b._id, year, month },
+        update: {
+          $setOnInsert: {
+            name: b.name,
+            amount: b.amount,
+            categoryId: b.categoryId,
+            dueDay,
+            preferredDay,
+            status: BillStatus.PENDING,
+            isRecurring: true,
+            notes: b.notes,
+          },
+        },
+        upsert: true,
+      },
     }));
-    await this.billModel.insertMany(copies);
-    return copies.length;
+    if (ops.length === 0) return 0;
+    const result = await this.billModel.bulkWrite(ops, { ordered: false });
+    return result.upsertedCount;
+  }
+
+  async copyToNextMonth(
+    userId: string,
+    year: number,
+    month: number,
+  ): Promise<number> {
+    if (year === 2100 && month === 12) {
+      throw new BadRequestException('No hay un mes siguiente al que copiar.');
+    }
+    const next =
+      month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
+    return this.bringRecurring(userId, next.year, next.month);
   }
 }
