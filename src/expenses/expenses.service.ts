@@ -6,6 +6,7 @@ import type {
   TotalRow,
 } from '../common/types/aggregate-rows';
 import { Model, Types } from 'mongoose';
+import { CategoriesService } from '../categories/categories.service';
 import { Expense, ExpenseDocument } from './expense.schema';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 
@@ -13,17 +14,20 @@ import { CreateExpenseDto } from './dto/create-expense.dto';
 export class ExpensesService {
   constructor(
     @InjectModel(Expense.name) private expenseModel: Model<ExpenseDocument>,
+    private categories: CategoriesService,
   ) {}
 
   async create(
     userId: string,
     dto: CreateExpenseDto,
   ): Promise<ExpenseDocument> {
+    await this.categories.assertUsable(userId, dto.categoryId, 'expense');
     const expense = new this.expenseModel({
       ...dto,
       userId: new Types.ObjectId(userId),
       categoryId: new Types.ObjectId(dto.categoryId),
-      recurringId: dto.recurringId ? new Types.ObjectId(dto.recurringId) : null,
+      // recurringId solo lo asigna el servicio de recurrentes; el cliente no lo envía.
+      recurringId: null,
       date: new Date(dto.date),
     });
     return expense.save();
@@ -34,8 +38,8 @@ export class ExpensesService {
     year: number,
     month: number,
   ): Promise<ExpenseDocument[]> {
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 1);
+    const start = new Date(Date.UTC(year, month - 1, 1));
+    const end = new Date(Date.UTC(year, month, 1));
     return this.expenseModel
       .find({
         userId: new Types.ObjectId(userId),
@@ -72,7 +76,22 @@ export class ExpensesService {
     dto: Partial<CreateExpenseDto>,
   ): Promise<ExpenseDocument> {
     const update: Record<string, unknown> = { ...dto };
-    if (dto.categoryId) update.categoryId = new Types.ObjectId(dto.categoryId);
+    if (dto.categoryId) {
+      const current = await this.expenseModel
+        .findOne({
+          _id: new Types.ObjectId(id),
+          userId: new Types.ObjectId(userId),
+        })
+        .select('categoryId')
+        .lean()
+        .exec();
+      if (!current) throw new NotFoundException('Gasto no encontrado');
+      // Solo se valida si cambia: el movimiento conserva su categoría aunque ya esté inactiva.
+      if (String(current.categoryId) !== dto.categoryId) {
+        await this.categories.assertUsable(userId, dto.categoryId, 'expense');
+      }
+      update.categoryId = new Types.ObjectId(dto.categoryId);
+    }
     if (dto.date) update.date = new Date(dto.date);
 
     const expense = await this.expenseModel
@@ -103,8 +122,8 @@ export class ExpensesService {
     year: number,
     month: number,
   ): Promise<number> {
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 1);
+    const start = new Date(Date.UTC(year, month - 1, 1));
+    const end = new Date(Date.UTC(year, month, 1));
     const result = await this.expenseModel.aggregate<TotalRow>([
       {
         $match: {
@@ -121,8 +140,8 @@ export class ExpensesService {
     userId: string,
     year: number,
   ): Promise<{ month: number; total: number }[]> {
-    const start = new Date(year, 0, 1);
-    const end = new Date(year + 1, 0, 1);
+    const start = new Date(Date.UTC(year, 0, 1));
+    const end = new Date(Date.UTC(year + 1, 0, 1));
     const result = await this.expenseModel.aggregate<MonthTotalRow>([
       {
         $match: {
@@ -142,8 +161,8 @@ export class ExpensesService {
   }
 
   async getByCategoryForMonth(userId: string, year: number, month: number) {
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 1);
+    const start = new Date(Date.UTC(year, month - 1, 1));
+    const end = new Date(Date.UTC(year, month, 1));
     return this.expenseModel.aggregate<CategoryTotalRow>([
       {
         $match: {

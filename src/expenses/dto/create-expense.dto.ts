@@ -1,42 +1,34 @@
+import { IsMongoId, IsEnum, IsBoolean } from 'class-validator';
 import {
-  IsNumber,
-  IsString,
-  IsDateString,
-  IsMongoId,
-  IsEnum,
-  IsOptional,
-  IsBoolean,
-  Min,
-} from 'class-validator';
+  IsAmount,
+  IsDescription,
+  IsMovementDate,
+  IsNotes,
+  optional,
+} from '../../common/dto/movement-fields';
 import { ExpenseMode } from '../expense.schema';
 
 export class CreateExpenseDto {
-  @IsNumber()
-  @Min(0)
+  @IsAmount()
   amount: number;
 
-  @IsString()
+  @IsDescription()
   description: string;
 
-  @IsDateString()
+  @IsMovementDate()
   date: string;
 
   @IsMongoId()
   categoryId: string;
 
   @IsEnum(ExpenseMode)
-  @IsOptional()
+  @optional()
   mode?: ExpenseMode;
 
-  @IsMongoId()
-  @IsOptional()
-  recurringId?: string;
-
   @IsBoolean()
-  @IsOptional()
+  @optional()
   isRecurring?: boolean;
 
-  @IsString()
-  @IsOptional()
+  @IsNotes()
   notes?: string;
 }

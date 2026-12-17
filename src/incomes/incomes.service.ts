@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { MonthTotalRow, TotalRow } from '../common/types/aggregate-rows';
 import { Model, Types } from 'mongoose';
+import { CategoriesService } from '../categories/categories.service';
 import { Income, IncomeDocument } from './income.schema';
 import { CreateIncomeDto } from './dto/create-income.dto';
 
@@ -9,9 +10,11 @@ import { CreateIncomeDto } from './dto/create-income.dto';
 export class IncomesService {
   constructor(
     @InjectModel(Income.name) private incomeModel: Model<IncomeDocument>,
+    private categories: CategoriesService,
   ) {}
 
   async create(userId: string, dto: CreateIncomeDto): Promise<IncomeDocument> {
+    await this.categories.assertUsable(userId, dto.categoryId, 'income');
     const income = new this.incomeModel({
       ...dto,
       userId: new Types.ObjectId(userId),
@@ -26,8 +29,8 @@ export class IncomesService {
     year: number,
     month: number,
   ): Promise<IncomeDocument[]> {
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 1);
+    const start = new Date(Date.UTC(year, month - 1, 1));
+    const end = new Date(Date.UTC(year, month, 1));
     return this.incomeModel
       .find({
         userId: new Types.ObjectId(userId),
@@ -52,7 +55,22 @@ export class IncomesService {
     dto: Partial<CreateIncomeDto>,
   ): Promise<IncomeDocument> {
     const update: Record<string, unknown> = { ...dto };
-    if (dto.categoryId) update.categoryId = new Types.ObjectId(dto.categoryId);
+    if (dto.categoryId) {
+      const current = await this.incomeModel
+        .findOne({
+          _id: new Types.ObjectId(id),
+          userId: new Types.ObjectId(userId),
+        })
+        .select('categoryId')
+        .lean()
+        .exec();
+      if (!current) throw new NotFoundException('Ingreso no encontrado');
+      // Solo se valida si cambia: el movimiento conserva su categoría aunque ya esté inactiva.
+      if (String(current.categoryId) !== dto.categoryId) {
+        await this.categories.assertUsable(userId, dto.categoryId, 'income');
+      }
+      update.categoryId = new Types.ObjectId(dto.categoryId);
+    }
     if (dto.date) update.date = new Date(dto.date);
 
     const income = await this.incomeModel
@@ -83,8 +101,8 @@ export class IncomesService {
     year: number,
     month: number,
   ): Promise<number> {
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 1);
+    const start = new Date(Date.UTC(year, month - 1, 1));
+    const end = new Date(Date.UTC(year, month, 1));
     const result = await this.incomeModel.aggregate<TotalRow>([
       {
         $match: {
@@ -101,8 +119,8 @@ export class IncomesService {
     userId: string,
     year: number,
   ): Promise<{ month: number; total: number }[]> {
-    const start = new Date(year, 0, 1);
-    const end = new Date(year + 1, 0, 1);
+    const start = new Date(Date.UTC(year, 0, 1));
+    const end = new Date(Date.UTC(year + 1, 0, 1));
     const result = await this.incomeModel.aggregate<MonthTotalRow>([
       {
         $match: {

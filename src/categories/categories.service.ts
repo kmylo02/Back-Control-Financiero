@@ -293,6 +293,42 @@ export class CategoriesService {
     }
   }
 
+  /**
+   * Una categoría solo se puede asignar a un movimiento si es del usuario, está activa y es del
+   * tipo que corresponde. Se exige al crear y al cambiar de categoría; un movimiento existente
+   * conserva la suya aunque luego se inactive.
+   */
+  async assertUsable(
+    userId: string,
+    categoryId: string,
+    kind: 'expense' | 'income',
+  ): Promise<void> {
+    const found = Types.ObjectId.isValid(categoryId)
+      ? await this.categoryModel
+          .findOne({
+            _id: new Types.ObjectId(categoryId),
+            userId: new Types.ObjectId(userId),
+          })
+          .select('type isActive')
+          .lean()
+          .exec()
+      : null;
+    if (!found) throw new BadRequestException('La categoría no existe.');
+    if (found.isActive === false) {
+      throw new BadRequestException(
+        'La categoría está inactiva. Reactívala o elige otra.',
+      );
+    }
+    const type: string = found.type;
+    if (type !== (CategoryType.BOTH as string) && type !== kind) {
+      throw new BadRequestException(
+        kind === 'expense'
+          ? 'Esa categoría es solo de ingresos. Elige una de gastos.'
+          : 'Esa categoría es solo de gastos. Elige una de ingresos.',
+      );
+    }
+  }
+
   /** Usos de una sola categoría (sin recorrer las demás). */
   private async usageOf(
     uid: Types.ObjectId,
