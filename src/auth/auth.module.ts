@@ -7,6 +7,7 @@ import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { UsersModule } from '../users/users.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { CategoriesModule } from '../categories/categories.module';
 import { DevicesService } from './devices/devices.service';
 import {
@@ -22,6 +23,7 @@ import {
 @Module({
   imports: [
     UsersModule,
+    NotificationsModule,
     CategoriesModule,
     PassportModule,
     MongooseModule.forFeature([

@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { UsersService, BCRYPT_ROUNDS } from '../users/users.service';
@@ -8,6 +8,7 @@ import {
   AuthUser,
   toAuthUser,
 } from '../common/decorators/current-user.decorator';
+import { NotificationsService } from '../notifications/notifications.service';
 import { DeviceCredential, DevicesService } from './devices/devices.service';
 import type { DevicePlatform } from './dto/device.dto';
 
@@ -27,11 +28,14 @@ function getDummyHash(): string {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
     private categoriesService: CategoriesService,
     private devices: DevicesService,
+    private notifications: NotificationsService,
   ) {}
 
   async register(
@@ -74,10 +78,17 @@ export class AuthService {
       String(user._id) === userId &&
       (await bcrypt.compare(info.password, user.password));
     if (!valid) throw new UnauthorizedException(INVALID_CREDENTIALS);
-    return this.devices.register(userId, {
+    const credential = await this.devices.register(userId, {
       name: info.name,
       platform: info.platform,
     });
+    // Aviso de seguridad: un fallo al crearlo no debe impedir activar el acceso.
+    await this.notifications
+      .notifyNewDevice(userId, info.name?.trim() ?? '')
+      .catch(() =>
+        this.logger.warn('No se pudo crear el aviso de nuevo dispositivo.'),
+      );
+    return credential;
   }
 
   revokeDevice(userId: string, deviceId: string): Promise<void> {

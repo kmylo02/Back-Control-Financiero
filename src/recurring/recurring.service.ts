@@ -22,6 +22,10 @@ import {
   BillStatus,
 } from '../bill-items/bill-item.schema';
 import {
+  NotificationPreference,
+  NotificationPreferenceDocument,
+} from '../notifications/notification-preference.schema';
+import {
   Notification,
   NotificationDocument,
   NotificationType,
@@ -56,6 +60,8 @@ export class RecurringService {
     @InjectModel(BillItem.name) private billModel: Model<BillItemDocument>,
     @InjectModel(Notification.name)
     private notifModel: Model<NotificationDocument>,
+    @InjectModel(NotificationPreference.name)
+    private prefModel: Model<NotificationPreferenceDocument>,
     private readonly categories: CategoriesService,
   ) {}
 
@@ -514,8 +520,16 @@ export class RecurringService {
     key: string,
     adjust: boolean,
   ): Promise<void> {
+    // Si la persona apagó los avisos de recurrentes, no se crea (el reclamo del mes se conserva).
+    const pref = await this.prefModel
+      .findOne({ userId: rec.userId })
+      .select('recurring')
+      .lean()
+      .exec();
+    if (pref && pref.recurring === false) return;
     await this.notifModel.create({
       userId: rec.userId,
+      link: '/recurring',
       type: NotificationType.RECURRING_PENDING,
       title: adjust ? 'Ajusta el monto de un pago' : 'Recurrente pendiente',
       message: adjust

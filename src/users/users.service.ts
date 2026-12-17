@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import * as bcrypt from 'bcrypt';
 import {
   DEFAULT_THEME_PREFERENCE,
@@ -151,6 +151,23 @@ export class UsersService {
       .exec();
     if (!user) throw new NotFoundException('Usuario no encontrado');
     return toPreferences(user);
+  }
+
+  /** Siguiente tanda de usuarios activos (por _id), para recorrerlos sin cargarlos todos. */
+  async listActiveBatch(
+    afterId: string | null,
+    limit: number,
+  ): Promise<{ _id: Types.ObjectId; name: string; email: string }[]> {
+    return this.userModel
+      .find({
+        isActive: true,
+        ...(afterId ? { _id: { $gt: new Types.ObjectId(afterId) } } : {}),
+      })
+      .sort({ _id: 1 })
+      .limit(limit)
+      .select('name email')
+      .lean()
+      .exec();
   }
 
   /** Usuario activo sin el hash de contraseña, o null si no existe o está desactivado. */

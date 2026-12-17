@@ -8,6 +8,10 @@ import {
   Notification,
   NotificationSchema,
 } from '../notifications/notification.schema';
+import {
+  NotificationPreference,
+  NotificationPreferenceSchema,
+} from '../notifications/notification-preference.schema';
 import { CategoriesModule } from '../categories/categories.module';
 import { RecurringService } from './recurring.service';
 import { RecurringController } from './recurring.controller';
@@ -21,6 +25,10 @@ import { RecurringController } from './recurring.controller';
       { name: Income.name, schema: IncomeSchema },
       { name: BillItem.name, schema: BillItemSchema },
       { name: Notification.name, schema: NotificationSchema },
+      {
+        name: NotificationPreference.name,
+        schema: NotificationPreferenceSchema,
+      },
     ]),
   ],
   providers: [RecurringService],

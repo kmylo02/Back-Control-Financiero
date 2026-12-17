@@ -76,3 +76,25 @@ export function passwordChangedMail(
     `¿No fuiste tú? Restablece tu contraseña de inmediato desde "¿La olvidaste?" en la pantalla de inicio de sesión.`;
   return { to, subject, html, text };
 }
+
+/** Copia por correo de una notificación (solo si la persona activó "copia por correo"). */
+export function notificationCopyMail(
+  to: string,
+  name: string,
+  title: string,
+  message: string,
+  link: string | null,
+): MailMessage {
+  const html = layout(
+    title,
+    `<h1 style="margin:0 0 12px;font-size:22px">${escapeHtml(title)}</h1>
+<p style="margin:0 0 16px;line-height:1.5">Hola, ${escapeHtml(name)}. ${escapeHtml(message)}</p>
+${link ? `<p style="margin:0 0 24px"><a href="${escapeHtml(link)}" style="color:#0b7a4b;font-weight:bold">Abrir en ${BRAND}</a></p>` : ''}
+<p style="margin:0;font-size:13px;color:#5b6b64">Recibes esta copia porque la activaste en Notificaciones &rarr; Preferencias.</p>`,
+  );
+  const text =
+    `Hola, ${name}\n\n${title}\n${message}\n` +
+    (link ? `\nAbrir: ${link}\n` : '') +
+    `\nRecibes esta copia porque la activaste en Notificaciones > Preferencias.`;
+  return { to, subject: title.replace(/[\r\n]+/g, ' '), html, text };
+}
