@@ -23,7 +23,9 @@ export class Budget {
   totalLimit: number;
 
   @Prop({
-    type: [{ categoryId: { type: Types.ObjectId, ref: 'Category' }, limit: Number }],
+    type: [
+      { categoryId: { type: Types.ObjectId, ref: 'Category' }, limit: Number },
+    ],
     default: [],
   })
   categoryLimits: CategoryLimit[];

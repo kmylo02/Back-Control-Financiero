@@ -1,6 +1,19 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
+import { MonthQuery } from '../common/dto/month-query.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ExpensesService } from './expenses.service';
 import { CreateExpenseDto } from './dto/create-expense.dto';
@@ -12,35 +25,50 @@ export class ExpensesController {
   constructor(private expensesService: ExpensesService) {}
 
   @Get()
-  findAll(@CurrentUser() user: any, @Query('year') year?: string, @Query('month') month?: string) {
-    if (year && month) {
-      return this.expensesService.findByMonth(user.id, parseInt(year), parseInt(month));
+  findAll(@CurrentUser() user: AuthUser, @Query() query: MonthQuery) {
+    if (query.year && query.month) {
+      return this.expensesService.findByMonth(user.id, query.year, query.month);
     }
     return this.expensesService.findAll(user.id);
   }
 
   @Get('summary')
-  summary(@CurrentUser() user: any, @Query('year') year: string, @Query('month') month: string) {
-    return this.expensesService.getByCategoryForMonth(user.id, parseInt(year), parseInt(month));
+  summary(@CurrentUser() user: AuthUser, @Query() query: MonthQuery) {
+    const now = new Date();
+    return this.expensesService.getByCategoryForMonth(
+      user.id,
+      query.year ?? now.getFullYear(),
+      query.month ?? now.getMonth() + 1,
+    );
   }
 
   @Get(':id')
-  findOne(@CurrentUser() user: any, @Param('id') id: string) {
+  findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
     return this.expensesService.findOne(user.id, id);
   }
 
   @Post()
-  create(@CurrentUser() user: any, @Body() dto: CreateExpenseDto) {
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateExpenseDto) {
     return this.expensesService.create(user.id, dto);
   }
 
   @Put(':id')
-  update(@CurrentUser() user: any, @Param('id') id: string, @Body() dto: CreateExpenseDto) {
+  update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() dto: CreateExpenseDto,
+  ) {
     return this.expensesService.update(user.id, id, dto);
   }
 
   @Delete(':id')
-  remove(@CurrentUser() user: any, @Param('id') id: string) {
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
     return this.expensesService.remove(user.id, id);
   }
 }

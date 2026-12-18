@@ -1,28 +1,38 @@
-import { IsNumber, IsString, IsDateString, IsMongoId, IsOptional, IsBoolean, Min } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsMongoId, IsString, MaxLength } from 'class-validator';
+import {
+  IsAmount,
+  IsDescription,
+  IsMovementDate,
+  IsNotes,
+  optional,
+} from '../../common/dto/movement-fields';
 
 export class CreateIncomeDto {
-  @IsNumber()
-  @Min(0)
+  @IsAmount()
   amount: number;
 
-  @IsString()
+  @IsDescription()
   description: string;
 
-  @IsDateString()
+  @IsMovementDate()
   date: string;
 
   @IsMongoId()
   categoryId: string;
 
   @IsBoolean()
-  @IsOptional()
+  @optional()
   isRecurring?: boolean;
 
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
-  @IsOptional()
+  @MaxLength(80)
+  @optional()
   bank?: string;
 
-  @IsString()
-  @IsOptional()
+  @IsNotes()
   notes?: string;
 }
