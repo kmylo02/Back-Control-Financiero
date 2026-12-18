@@ -13,6 +13,9 @@ interface LoginBody {
   user: { themePreference: string };
 }
 
+/** Cobro por defecto de una cuenta sin configurar (Fase 11): mensual, día 1, sin sueldo. */
+const PAY = { payFrequency: 'monthly', payDays: [1], defaultSalaries: [] };
+
 describe('Preferencias del usuario /api/me/preferences (e2e)', () => {
   let app: INestApplication<App>;
   let db: Connection;
@@ -72,7 +75,7 @@ describe('Preferencias del usuario /api/me/preferences (e2e)', () => {
       .get('/api/me/preferences')
       .set(auth())
       .expect(200);
-    expect(res.body).toEqual({ themePreference: 'system' });
+    expect(res.body).toEqual({ themePreference: 'system', ...PAY });
   });
 
   it('guarda el tema y lo devuelve en lecturas y logins posteriores', async () => {
@@ -80,12 +83,12 @@ describe('Preferencias del usuario /api/me/preferences (e2e)', () => {
       .patch('/api/me/preferences')
       .set(auth())
       .send({ themePreference: 'dark' })
-      .expect(200, { themePreference: 'dark' });
+      .expect(200, { themePreference: 'dark', ...PAY });
 
     await request(app.getHttpServer())
       .get('/api/me/preferences')
       .set(auth())
-      .expect(200, { themePreference: 'dark' });
+      .expect(200, { themePreference: 'dark', ...PAY });
 
     const login = await request(app.getHttpServer())
       .post('/api/auth/login')
@@ -111,7 +114,7 @@ describe('Preferencias del usuario /api/me/preferences (e2e)', () => {
       await request(app.getHttpServer())
         .get('/api/me/preferences')
         .set(auth())
-        .expect(200, { themePreference: 'light' });
+        .expect(200, { themePreference: 'light', ...PAY });
     },
   );
 
@@ -120,7 +123,7 @@ describe('Preferencias del usuario /api/me/preferences (e2e)', () => {
       .patch('/api/me/preferences')
       .set(auth())
       .send({ themePreference: 'light', email: 'otro@e2e.test' })
-      .expect(200, { themePreference: 'light' });
+      .expect(200, { themePreference: 'light', ...PAY });
     const stored = await db.collection('users').findOne({ email });
     expect(stored?.themePreference).toBe('light');
   });

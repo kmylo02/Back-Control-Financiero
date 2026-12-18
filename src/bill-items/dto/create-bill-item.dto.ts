@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsMongoId,
   IsNotEmpty,
@@ -59,6 +60,13 @@ export class CreateBillItemDto {
 
   @IsNotes()
   notes?: string;
+
+  /** Sueldo (1 o 2) con el que se paga. `null` vuelve al periodo automático. */
+  @ValidateIf(
+    (_: unknown, value: unknown) => value !== undefined && value !== null,
+  )
+  @IsIn([1, 2], { message: 'El periodo debe ser 1 o 2' })
+  periodOverride?: 1 | 2 | null;
 }
 
 export class SetPaidDto {

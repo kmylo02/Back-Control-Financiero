@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   ConflictException,
   NotFoundException,
@@ -16,14 +17,47 @@ import {
   CURRENT_PRIVACY_VERSION,
   CURRENT_TERMS_VERSION,
 } from '../legal/legal-versions';
+import {
+  normalizePayConfig,
+  periodCount,
+  type PayConfig,
+  type PayFrequency,
+} from '../common/utils/periods';
 
 export interface UserPreferences {
   themePreference: ThemePreference;
+  payFrequency: PayFrequency;
+  payDays: number[];
+  defaultSalaries: number[];
 }
 
-function toPreferences(user: Pick<User, 'themePreference'>): UserPreferences {
+const PREFERENCE_FIELDS =
+  'themePreference payFrequency payDays defaultSalaries';
+
+type PreferenceSource = Partial<
+  Pick<User, 'themePreference' | 'payFrequency' | 'payDays' | 'defaultSalaries'>
+>;
+
+/** Sueldos por defecto saneados: solo montos válidos y a lo más uno por periodo. */
+function cleanSalaries(raw: unknown, count: number): number[] {
+  if (!Array.isArray(raw)) return [];
+  const salaries: unknown[] = raw.slice(0, count);
+  const valid = salaries.filter(
+    (n): n is number => typeof n === 'number' && n > 0,
+  );
+  return valid.length === salaries.length ? valid : [];
+}
+
+function toPreferences(user: PreferenceSource): UserPreferences {
+  const config = normalizePayConfig({
+    frequency: user.payFrequency,
+    payDays: user.payDays,
+  });
   return {
     themePreference: user.themePreference ?? DEFAULT_THEME_PREFERENCE,
+    payFrequency: config.frequency,
+    payDays: config.payDays,
+    defaultSalaries: cleanSalaries(user.defaultSalaries, periodCount(config)),
   };
 }
 
@@ -126,13 +160,22 @@ export class UsersService {
   async getPreferences(userId: string): Promise<UserPreferences> {
     const user = await this.userModel
       .findOne({ _id: userId, isActive: true })
-      .select('themePreference')
+      .select(PREFERENCE_FIELDS)
       .exec();
     if (!user) throw new NotFoundException('Usuario no encontrado');
     return toPreferences(user);
   }
 
-  /** Actualiza solo los campos enviados; el resto de preferencias no cambia. */
+  /** Configuración de cobro vigente del usuario (mensual con cobro el día 1 si no hay nada). */
+  async getPayConfig(userId: string): Promise<PayConfig> {
+    const { payFrequency, payDays } = await this.getPreferences(userId);
+    return { frequency: payFrequency, payDays };
+  }
+
+  /**
+   * Actualiza solo los campos enviados; el resto de preferencias no cambia.
+   * `payFrequency` y `payDays` van juntos y se validan en conjunto (cantidad y orden de días).
+   */
   async updatePreferences(
     userId: string,
     changes: Partial<UserPreferences>,
@@ -141,13 +184,68 @@ export class UsersService {
     if (changes.themePreference !== undefined) {
       $set.themePreference = changes.themePreference;
     }
+
+    const touchesPay =
+      changes.payFrequency !== undefined || changes.payDays !== undefined;
+    if (touchesPay || changes.defaultSalaries !== undefined) {
+      const current = await this.getPreferences(userId);
+      let config: PayConfig = {
+        frequency: current.payFrequency,
+        payDays: current.payDays,
+      };
+      if (touchesPay) {
+        if (
+          changes.payFrequency === undefined ||
+          changes.payDays === undefined
+        ) {
+          throw new BadRequestException(
+            'Envía la frecuencia de cobro y los días de cobro juntos.',
+          );
+        }
+        const requested = {
+          frequency: changes.payFrequency,
+          payDays: changes.payDays,
+        };
+        const valid = normalizePayConfig(requested);
+        const same =
+          valid.frequency === requested.frequency &&
+          valid.payDays.length === requested.payDays.length &&
+          valid.payDays.every((d, i) => d === requested.payDays[i]);
+        if (!same) {
+          throw new BadRequestException(
+            requested.frequency === 'biweekly'
+              ? 'En quincenal elige dos días de cobro distintos, de menor a mayor.'
+              : 'En mensual elige un solo día de cobro.',
+          );
+        }
+        config = valid;
+        $set.payFrequency = valid.frequency;
+        $set.payDays = valid.payDays;
+      }
+      const salaries = changes.defaultSalaries ?? current.defaultSalaries;
+      const count = periodCount(config);
+      if (changes.defaultSalaries !== undefined) {
+        if (salaries.length !== 0 && salaries.length !== count) {
+          throw new BadRequestException(
+            count === 2
+              ? 'Escribe el sueldo de los dos periodos, o ninguno.'
+              : 'Escribe un solo sueldo, o ninguno.',
+          );
+        }
+        $set.defaultSalaries = salaries;
+      } else if (current.defaultSalaries.length > count) {
+        // Pasó de quincenal a mensual: se descarta el sueldo del segundo periodo.
+        $set.defaultSalaries = current.defaultSalaries.slice(0, count);
+      }
+    }
+
     const user = await this.userModel
       .findOneAndUpdate(
         { _id: userId, isActive: true },
         { $set },
         { returnDocument: 'after', runValidators: true },
       )
-      .select('themePreference')
+      .select(PREFERENCE_FIELDS)
       .exec();
     if (!user) throw new NotFoundException('Usuario no encontrado');
     return toPreferences(user);

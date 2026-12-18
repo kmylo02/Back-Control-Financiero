@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
@@ -18,6 +18,9 @@ function query<T>(result: T): QueryMock<T> {
   };
   return chain;
 }
+
+/** Cobro por defecto de una cuenta sin configurar: mensual, día 1, sin sueldo. */
+const PAY = { payFrequency: 'monthly', payDays: [1], defaultSalaries: [] };
 
 describe('UsersService · preferencias', () => {
   const userId = new Types.ObjectId().toString();
@@ -41,6 +44,7 @@ describe('UsersService · preferencias', () => {
 
       await expect(service.getPreferences(userId)).resolves.toEqual({
         themePreference: 'dark',
+        ...PAY,
       });
       expect(model.findOne).toHaveBeenCalledWith({
         _id: userId,
@@ -53,6 +57,7 @@ describe('UsersService · preferencias', () => {
 
       await expect(service.getPreferences(userId)).resolves.toEqual({
         themePreference: 'system',
+        ...PAY,
       });
     });
 
@@ -73,7 +78,7 @@ describe('UsersService · preferencias', () => {
 
       await expect(
         service.updatePreferences(userId, { themePreference: 'light' }),
-      ).resolves.toEqual({ themePreference: 'light' });
+      ).resolves.toEqual({ themePreference: 'light', ...PAY });
       expect(model.findOneAndUpdate).toHaveBeenCalledWith(
         { _id: userId, isActive: true },
         { $set: { themePreference: 'light' } },
@@ -106,6 +111,90 @@ describe('UsersService · preferencias', () => {
       await expect(
         service.updatePreferences(userId, { themePreference: 'dark' }),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('configuración de cobro', () => {
+    const current = (over: Record<string, unknown> = {}) =>
+      model.findOne.mockReturnValue(query(over));
+    const saved = (over: Record<string, unknown>) =>
+      model.findOneAndUpdate.mockReturnValue(query(over));
+    const setOf = () =>
+      (
+        model.findOneAndUpdate.mock.calls[0] as [
+          unknown,
+          { $set: Record<string, unknown> },
+        ]
+      )[1].$set;
+
+    it('datos corruptos en la base se leen como mensual con cobro el día 1', async () => {
+      model.findOne.mockReturnValue(
+        query({
+          payFrequency: 'biweekly',
+          payDays: [30, 15],
+          defaultSalaries: ['x'],
+        }),
+      );
+      await expect(service.getPayConfig(userId)).resolves.toEqual({
+        frequency: 'monthly',
+        payDays: [1],
+      });
+    });
+
+    it('guarda quincenal con dos días ordenados', async () => {
+      current();
+      saved({ payFrequency: 'biweekly', payDays: [15, 30] });
+      await service.updatePreferences(userId, {
+        payFrequency: 'biweekly',
+        payDays: [15, 30],
+      });
+      expect(setOf()).toEqual({ payFrequency: 'biweekly', payDays: [15, 30] });
+    });
+
+    it.each([
+      ['solo la frecuencia', { payFrequency: 'biweekly' }],
+      ['solo los días', { payDays: [15, 30] }],
+      ['quincenal con un día', { payFrequency: 'biweekly', payDays: [15] }],
+      [
+        'quincenal desordenado',
+        { payFrequency: 'biweekly', payDays: [30, 15] },
+      ],
+      ['mensual con dos días', { payFrequency: 'monthly', payDays: [1, 15] }],
+    ])('rechaza %s sin escribir en la base', async (_n, changes) => {
+      current();
+      await expect(
+        service.updatePreferences(
+          userId,
+          changes as Parameters<UsersService['updatePreferences']>[1],
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(model.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('exige un sueldo por periodo (o ninguno) según la configuración', async () => {
+      current({ payFrequency: 'biweekly', payDays: [15, 30] });
+      await expect(
+        service.updatePreferences(userId, { defaultSalaries: [100] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(model.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('al pasar a mensual descarta el sueldo del segundo periodo', async () => {
+      current({
+        payFrequency: 'biweekly',
+        payDays: [15, 30],
+        defaultSalaries: [100, 200],
+      });
+      saved({ payFrequency: 'monthly', payDays: [5], defaultSalaries: [100] });
+      await service.updatePreferences(userId, {
+        payFrequency: 'monthly',
+        payDays: [5],
+      });
+      expect(setOf()).toEqual({
+        payFrequency: 'monthly',
+        payDays: [5],
+        defaultSalaries: [100],
+      });
     });
   });
 });

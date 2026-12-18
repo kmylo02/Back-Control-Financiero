@@ -16,6 +16,7 @@ import { BudgetsModule } from './budgets/budgets.module';
 import { ReportsModule } from './reports/reports.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { BillItemsModule } from './bill-items/bill-items.module';
+import { PeriodSalariesModule } from './period-salaries/period-salaries.module';
 import { HealthController } from './health/health.controller';
 import { validateEnv } from './config/env.validation';
 
@@ -50,6 +51,7 @@ import { validateEnv } from './config/env.validation';
     ReportsModule,
     NotificationsModule,
     BillItemsModule,
+    PeriodSalariesModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

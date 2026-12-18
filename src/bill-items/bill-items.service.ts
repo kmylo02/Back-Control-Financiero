@@ -12,6 +12,8 @@ import type {
 import { Model, Types } from 'mongoose';
 import { CategoriesService } from '../categories/categories.service';
 import { RecurringService } from '../recurring/recurring.service';
+import { UsersService } from '../users/users.service';
+import { isValidOverride } from '../common/utils/periods';
 import { BillItem, BillItemDocument, BillStatus } from './bill-item.schema';
 import { CreateBillItemDto } from './dto/create-bill-item.dto';
 
@@ -36,7 +38,21 @@ export class BillItemsService {
     @InjectModel(BillItem.name) private billModel: Model<BillItemDocument>,
     private readonly categories: CategoriesService,
     private readonly recurring: RecurringService,
+    private readonly users: UsersService,
   ) {}
+
+  /** El segundo sueldo solo existe si el usuario cobra quincenal. */
+  private async assertOverrideApplies(
+    userId: string,
+    periodOverride: 1 | 2,
+  ): Promise<void> {
+    const config = await this.users.getPayConfig(userId);
+    if (!isValidOverride(periodOverride, config)) {
+      throw new BadRequestException(
+        'Tu configuración de cobro es mensual: solo hay un sueldo.',
+      );
+    }
+  }
 
   /** "Repetir cada mes": además de marcar el pago, deja creada la regla recurrente. */
   private async ensureRule(
@@ -89,9 +105,12 @@ export class BillItemsService {
     if (dto.categoryId) {
       await this.categories.assertUsable(userId, dto.categoryId, 'expense');
     }
-    const { paid, ...rest } = dto;
+    const { paid, periodOverride, ...rest } = dto;
+    if (periodOverride)
+      await this.assertOverrideApplies(userId, periodOverride);
     const bill = new this.billModel({
       ...rest,
+      ...(periodOverride ? { periodOverride } : {}),
       userId: new Types.ObjectId(userId),
       categoryId: dto.categoryId
         ? new Types.ObjectId(dto.categoryId)
@@ -116,14 +135,25 @@ export class BillItemsService {
     };
     const current = await this.billModel
       .findOne(filter)
-      .select('categoryId status')
+      .select('categoryId status periodOverride')
       .lean()
       .exec();
     if (!current) throw new NotFoundException('Pago no encontrado');
 
-    const { paid, categoryId, ...rest } = dto;
+    const { paid, categoryId, periodOverride, ...rest } = dto;
     const update: Record<string, unknown> = { ...rest };
     const unset: Record<string, 1> = {};
+    if (periodOverride === null) {
+      // Vuelve al periodo automático (omitir el campo conservaría el manual).
+      unset.periodOverride = 1;
+    } else if (periodOverride) {
+      // Solo se valida si cambia: un pago fijado al sueldo 2 se puede seguir editando aunque el
+      // usuario haya pasado a mensual (el periodo manual se ignora al calcular, pero no se pierde).
+      if (current.periodOverride !== periodOverride) {
+        await this.assertOverrideApplies(userId, periodOverride);
+      }
+      update.periodOverride = periodOverride;
+    }
     if (categoryId === null) {
       // "Sin categoría": se quita la anterior (omitir el campo la conservaría).
       unset.categoryId = 1;
@@ -390,6 +420,7 @@ export class BillItemsService {
             status: BillStatus.PENDING,
             isRecurring: true,
             notes: b.notes,
+            ...(b.periodOverride ? { periodOverride: b.periodOverride } : {}),
             // Conserva el vínculo con la regla: la tarea diaria reconoce la copia y no la duplica.
             ...(b.recurringId ? { recurringId: b.recurringId } : {}),
           },

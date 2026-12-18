@@ -54,6 +54,13 @@ export class BillItem {
   /** Día pedido originalmente: un pago del 31 vuelve al 31 en los meses que lo tienen. */
   @Prop({ min: 1, max: 31 })
   preferredDay?: number;
+
+  /**
+   * Fase 11: sueldo (1 o 2) con el que se paga, fijado a mano. Ausente = automático según el
+   * día de vencimiento. Se ignora si la configuración de cobro ya no tiene ese periodo.
+   */
+  @Prop({ type: Number, enum: [1, 2] })
+  periodOverride?: 1 | 2;
 }
 
 export const BillItemSchema = SchemaFactory.createForClass(BillItem);

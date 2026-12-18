@@ -8,6 +8,10 @@ export const THEME_PREFERENCES = ['light', 'dark', 'system'] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'system';
 
+/** Cada cuánto cobra el usuario (Fase 11). Ver common/utils/periods.ts. */
+export const PAY_FREQUENCIES = ['monthly', 'biweekly'] as const;
+export type PayFrequencyValue = (typeof PAY_FREQUENCIES)[number];
+
 @Schema({ timestamps: true })
 export class User {
   @Prop({ required: true, trim: true })
@@ -32,6 +36,19 @@ export class User {
     default: DEFAULT_THEME_PREFERENCE,
   })
   themePreference: ThemePreference;
+
+  // Cuentas anteriores a la Fase 11 no tienen estos campos: se leen con normalizePayConfig,
+  // que cae a mensual con cobro el día 1.
+  @Prop({ type: String, enum: PAY_FREQUENCIES, default: 'monthly' })
+  payFrequency: PayFrequencyValue;
+
+  /** 1 día (mensual) o 2 días ascendentes (quincenal), de 1 a 31. */
+  @Prop({ type: [Number], default: () => [1] })
+  payDays: number[];
+
+  /** Sueldo que se precarga en cada periodo nuevo (uno por periodo), editable por periodo. */
+  @Prop({ type: [Number], default: () => [] })
+  defaultSalaries: number[];
 
   /**
    * Versión de las sesiones. Va en el JWT (`tv`) y se compara en cada petición: subirla
